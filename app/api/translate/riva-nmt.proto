@@ -1,0 +1,22 @@
+syntax = "proto3";
+package nvidia.riva.nmt;
+
+service RivaTranslation {
+  rpc TranslateText(TranslateTextRequest) returns (TranslateTextResponse);
+}
+
+message TranslateTextRequest {
+  repeated string texts = 1;
+  string model = 2;
+  string source_language = 3;
+  string target_language = 4;
+}
+
+message Translation {
+  string text = 1;
+  string language = 2;
+}
+
+message TranslateTextResponse {
+  repeated Translation translations = 1;
+}
