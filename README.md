@@ -9,6 +9,7 @@ Traductor bidireccional de voz español ↔ francés, construido desde cero con 
 - Voz automática con SpeechSynthesis del dispositivo.
 - Selector de dirección, voz, velocidad y diagnóstico básico.
 - La clave NVIDIA permanece en el servidor.
+- Traducción mediante NVIDIA Riva Translate 4B Instruct v2, especializado en traducción.
 
 ## Desarrollo
 Requiere Node.js 20.9+ y una clave NVIDIA API.
@@ -24,7 +25,7 @@ Abre http://localhost:3000.
 
 ## Variables
 - NVIDIA_API_KEY (requerida)
-- NVIDIA_MODEL (opcional; por defecto meta/llama-3.1-70b-instruct)
+- NVIDIA_MODEL (opcional; por defecto nvidia/riva-translate-4b-instruct-v2)
 - NVIDIA_BASE_URL (opcional)
 
 ## Vercel
@@ -32,6 +33,3 @@ Importa este repositorio en Vercel, añade NVIDIA_API_KEY en Project Settings �
 
 ## Limitaciones MVP
 Web Speech API y SpeechSynthesis dependen del navegador, dispositivo y voces instaladas. La traducción incremental realiza peticiones HTTP de texto actualizado; no es todavía un pipeline de voz en streaming de extremo a extremo. La latencia varía según red y proveedor. Mantén la pestaña visible en móvil.
-
-## Próximos pasos
-Migrar STT a streaming dedicado, optimizar traducción incremental por fragmentos, añadir WebSocket/SSE y pruebas automatizadas de latencia.
