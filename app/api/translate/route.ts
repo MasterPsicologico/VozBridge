@@ -1,46 +1,77 @@
 import { NextRequest, NextResponse } from "next/server";
+import * as grpc from "@grpc/grpc-js";
+import * as protoLoader from "@grpc/proto-loader";
+import path from "node:path";
 
 export const runtime = "nodejs";
 
-type Pair = "es-us-en" | "en-fr" | "fr-en" | "en-es-us";
+const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
+const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
 
-async function translateWithPair(text: string, pair: Pair, key: string, base: string, model: string, signal?: AbortSignal) {
-  const response = await fetch(base + "/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      max_tokens: 500,
-      messages: [
-        { role: "system", content: pair },
-        { role: "user", content: text },
-      ],
-    }),
-    signal,
+let client: any;
+
+function getClient() {
+  if (client) return client;
+  const protoPath = path.join(process.cwd(), "app", "api", "translate", "riva-nmt.proto");
+  const definition = protoLoader.loadSync(protoPath, {
+    keepCase: false,
+    longs: String,
+    enums: String,
+    defaults: true,
+    oneofs: true,
   });
+  const loaded = grpc.loadPackageDefinition(definition) as any;
+  client = new loaded.nvidia.riva.nmt.RivaTranslation(
+    "grpc.nvcf.nvidia.com:443",
+    grpc.credentials.createSsl()
+  );
+  return client;
+}
 
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    console.error("NVIDIA provider error:", response.status, detail.slice(0, 1000));
-    throw new Error("Proveedor de traducción: " + response.status);
-  }
+function translate(text: string, source: "es" | "fr", target: "es" | "fr", key: string) {
+  return new Promise<string>((resolve, reject) => {
+    const metadata = new grpc.Metadata();
+    metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
+    metadata.add("authorization", "Bearer " + key);
 
-  const data = await response.json();
-  const result = data?.choices?.[0]?.message?.content?.trim();
-  if (!result) throw new Error("El proveedor no devolvió traducción.");
-  return result;
+    const sourceLanguage = source === "es" ? "es-US" : "fr";
+    const targetLanguage = target === "fr" ? "fr" : "es-US";
+
+    getClient().TranslateText(
+      {
+        texts: [text],
+        model: NVIDIA_RIVA_MODEL,
+        sourceLanguage,
+        targetLanguage,
+      },
+      metadata,
+      { deadline: new Date(Date.now() + 12000) },
+      (error: grpc.ServiceError | null, response: any) => {
+        if (error) {
+          console.error("NVIDIA Riva gRPC error:", error.code, error.details);
+          reject(new Error("NVIDIA Riva: " + (error.details || error.message)));
+          return;
+        }
+        const result = response?.translations?.[0]?.text?.trim();
+        if (!result) {
+          reject(new Error("NVIDIA Riva no devolvió una traducción."));
+          return;
+        }
+        resolve(result);
+      }
+    );
+  });
 }
 
 export async function POST(req: NextRequest) {
   try {
     const { text, source, target } = await req.json();
 
-    if (typeof text !== "string" || !text.trim() || text.length > 5000) {
-      return NextResponse.json({ error: "Texto vacío o demasiado largo." }, { status: 400 });
+    if (typeof text !== "string" || !text.trim() || text.length > 500) {
+      return NextResponse.json(
+        { error: "El texto debe contener entre 1 y 500 caracteres." },
+        { status: 400 }
+      );
     }
     if (!["es", "fr"].includes(source) || !["es", "fr"].includes(target) || source === target) {
       return NextResponse.json({ error: "Dirección no válida." }, { status: 400 });
@@ -54,25 +85,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const base = (process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
-    const model = process.env.NVIDIA_MODEL || "nvidia/riva-translate-4b-instruct-v2";
-
-    // Riva Translate v2 explicitly supports translations to and from English.
-    // Translate through English internally to support Spanish <-> French.
-    const firstPair: Pair = source === "es" ? "es-us-en" : "fr-en";
-    const secondPair: Pair = target === "fr" ? "en-fr" : "en-es-us";
-
-    const intermediate = await translateWithPair(text.trim(), firstPair, key, base, model, req.signal);
-    const translation = await translateWithPair(intermediate, secondPair, key, base, model, req.signal);
-
+    const translation = await translate(text.trim(), source, target, key);
     return NextResponse.json({
       translation,
-      model,
-      provider: "NVIDIA Riva (two-step Spanish/French)",
+      model: NVIDIA_RIVA_MODEL,
+      provider: "NVIDIA Riva Translate 1.6B",
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "No se pudo completar la traducción.";
-    const status = message.startsWith("Proveedor de traducción:") ? 502 : 500;
-    return NextResponse.json({ error: message }, { status });
+    console.error("Translation route error:", message);
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }
