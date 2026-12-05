@@ -2,6 +2,39 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+type Pair = "es-us-en" | "en-fr" | "fr-en" | "en-es-us";
+
+async function translateWithPair(text: string, pair: Pair, key: string, base: string, model: string, signal?: AbortSignal) {
+  const response = await fetch(base + "/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      max_tokens: 500,
+      messages: [
+        { role: "system", content: pair },
+        { role: "user", content: text },
+      ],
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error("NVIDIA provider error:", response.status, detail.slice(0, 1000));
+    throw new Error("Proveedor de traducción: " + response.status);
+  }
+
+  const data = await response.json();
+  const result = data?.choices?.[0]?.message?.content?.trim();
+  if (!result) throw new Error("El proveedor no devolvió traducción.");
+  return result;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { text, source, target } = await req.json();
@@ -23,50 +56,23 @@ export async function POST(req: NextRequest) {
 
     const base = (process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
     const model = process.env.NVIDIA_MODEL || "nvidia/riva-translate-4b-instruct-v2";
-    const languagePair = source === "es" ? "es-US-fr" : "fr-es-US";
 
-    const upstream = await fetch(base + "/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        top_p: 0.9,
-        max_tokens: 700,
-        messages: [
-          { role: "system", content: languagePair },
-          { role: "user", content: text },
-        ],
-      }),
+    // Riva Translate v2 explicitly supports translations to and from English.
+    // Translate through English internally to support Spanish <-> French.
+    const firstPair: Pair = source === "es" ? "es-us-en" : "fr-en";
+    const secondPair: Pair = target === "fr" ? "en-fr" : "en-es-us";
+
+    const intermediate = await translateWithPair(text.trim(), firstPair, key, base, model, req.signal);
+    const translation = await translateWithPair(intermediate, secondPair, key, base, model, req.signal);
+
+    return NextResponse.json({
+      translation,
+      model,
+      provider: "NVIDIA Riva (two-step Spanish/French)",
     });
-
-    if (!upstream.ok) {
-      const providerDetail = await upstream.text().catch(() => "");
-      console.error("NVIDIA provider error:", upstream.status, providerDetail.slice(0, 1000));
-      return NextResponse.json(
-        { error: "Proveedor de traducción: " + upstream.status },
-        { status: 502 }
-      );
-    }
-
-    const data = await upstream.json();
-    const translation = data?.choices?.[0]?.message?.content?.trim();
-
-    if (!translation) {
-      return NextResponse.json(
-        { error: "El proveedor no devolvió traducción." },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ translation, model, provider: "NVIDIA Riva" });
-  } catch {
-    return NextResponse.json(
-      { error: "No se pudo completar la traducción." },
-      { status: 500 }
-    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "No se pudo completar la traducción.";
+    const status = message.startsWith("Proveedor de traducción:") ? 502 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }
