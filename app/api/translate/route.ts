@@ -28,7 +28,22 @@ function getClient() {
   return client;
 }
 
-function translate(text: string, source: "es" | "fr", target: "es" | "fr", key: string) {
+function splitText(text: string, maxLength = 480) {
+  const chunks: string[] = [];
+  let remaining = text.trim();
+
+  while (remaining.length > maxLength) {
+    let splitAt = remaining.lastIndexOf(" ", maxLength);
+    if (splitAt < Math.floor(maxLength * 0.6)) splitAt = maxLength;
+    chunks.push(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
+function translate(texts: string[], source: "es" | "fr", target: "es" | "fr", key: string) {
   return new Promise<string>((resolve, reject) => {
     const metadata = new grpc.Metadata();
     metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
@@ -39,7 +54,7 @@ function translate(text: string, source: "es" | "fr", target: "es" | "fr", key: 
 
     getClient().TranslateText(
       {
-        texts: [text],
+        texts,
         model: NVIDIA_RIVA_MODEL,
         sourceLanguage,
         targetLanguage,
@@ -52,12 +67,12 @@ function translate(text: string, source: "es" | "fr", target: "es" | "fr", key: 
           reject(new Error("NVIDIA Riva: " + (error.details || error.message)));
           return;
         }
-        const result = response?.translations?.[0]?.text?.trim();
-        if (!result) {
+        const results = response?.translations?.map((item: any) => item?.text?.trim()).filter(Boolean);
+        if (!results?.length) {
           reject(new Error("NVIDIA Riva no devolvió una traducción."));
           return;
         }
-        resolve(result);
+        resolve(results.join(" "));
       }
     );
   });
@@ -67,9 +82,9 @@ export async function POST(req: NextRequest) {
   try {
     const { text, source, target } = await req.json();
 
-    if (typeof text !== "string" || !text.trim() || text.length > 500) {
+    if (typeof text !== "string" || !text.trim() || text.length > 5000) {
       return NextResponse.json(
-        { error: "El texto debe contener entre 1 y 500 caracteres." },
+        { error: "El texto debe contener entre 1 y 5000 caracteres." },
         { status: 400 }
       );
     }
@@ -85,7 +100,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const translation = await translate(text.trim(), source, target, key);
+    const chunks = splitText(text);
+    const translation = await translate(chunks, source, target, key);
     return NextResponse.json({
       translation,
       model: NVIDIA_RIVA_MODEL,
