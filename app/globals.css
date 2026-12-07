@@ -135,3 +135,41 @@
 .context-settings select{width:100%;min-width:0;padding:11px 12px;border:1px solid #3b5068;border-radius:8px;background:#1a2940;color:#f2f5fa;font:500 13px 'DM Sans',sans-serif}
 .context-settings small{grid-column:1/-1;color:#8f9fb4;font:11px/1.5 'DM Sans',sans-serif;letter-spacing:0}
 @media(max-width:500px){.context-settings{margin:0 12px 14px;padding:13px}.context-settings label{grid-template-columns:1fr;gap:8px}.context-settings small{grid-column:auto}}
+
+
+/* Automatic user profile and personal archive */
+.profile-tab{position:fixed;z-index:900;right:20px;bottom:18px;display:flex;align-items:center;gap:9px;padding:9px 15px 9px 9px;border:1px solid #3a6259;border-radius:999px;background:#132c2b;color:#d9f8ed;font:600 12px Manrope,sans-serif;box-shadow:0 8px 28px #0007;cursor:pointer}
+.profile-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#8ff0cf;color:#10201f;font:700 14px Manrope,sans-serif;flex:none}
+.profile-avatar.large{width:48px;height:48px;font-size:20px}
+.profile-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:16px;background:#03070ed9;backdrop-filter:blur(8px)}
+.profile-dialog{width:min(680px,100%);max-height:90dvh;overflow:auto;padding:24px;border:1px solid #3b5068;border-radius:20px;background:linear-gradient(150deg,#17263b,#0e1929);color:#edf4fb;box-shadow:0 30px 90px #000b}
+.profile-dialog-head{display:flex;justify-content:space-between;gap:16px}
+.profile-dialog-head small{color:var(--mint);font:10px 'DM Mono',monospace;letter-spacing:1.5px}
+.profile-dialog-head h2{margin:8px 0;font:700 24px Manrope}
+.profile-dialog-head p{margin:0;color:#94a5bb;font-size:12px}
+.profile-dialog-head>button{width:38px;height:38px;border:1px solid #435570;border-radius:11px;background:#1b2a40;color:white;font-size:24px;cursor:pointer}
+.profile-user{display:flex;align-items:center;gap:13px;margin:22px 0;padding:15px;border:1px solid #30445c;border-radius:13px;background:#0c1726}
+.profile-user>div:last-child{display:flex;flex-direction:column;gap:5px}
+.profile-user strong{font:600 15px Manrope}
+.profile-user small,.profile-entry small{color:#91a2b8;font:10px 'DM Sans',sans-serif}
+.profile-name{display:flex;flex-direction:column;gap:8px;color:#a8b7c9;font-size:11px}
+.profile-name input{height:44px;padding:0 13px;border:1px solid #3b5068;border-radius:9px;background:#0b1524;color:white}
+.profile-save{margin-top:10px;padding:10px 14px;border:0;border-radius:8px;background:var(--mint);color:#10201f;font-weight:700;cursor:pointer}
+.profile-tabs{display:flex;gap:8px;margin:22px 0 12px;border-bottom:1px solid #ffffff1c}
+.profile-tabs button{padding:10px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:#a4b2c5;cursor:pointer}
+.profile-tabs button.active{border-color:var(--mint);color:var(--mint)}
+.profile-list{display:flex;flex-direction:column;gap:10px}
+.profile-entry{padding:14px;border:1px solid #30445c;border-radius:11px;background:#0d1828}
+.profile-entry-top{display:flex;justify-content:space-between;gap:12px}
+.profile-entry>small{display:block;margin:6px 0 10px}
+.profile-entry p{margin:7px 0;color:#e8eef7;font-size:13px;line-height:1.5}
+.profile-entry b{display:block;color:var(--mint);font-size:13px;line-height:1.5}
+.profile-message{margin-top:10px;padding-top:9px;border-top:1px solid #ffffff15}
+.profile-message p{margin:0 0 4px}
+.profile-message b{font-size:12px}
+.profile-message small{display:block;margin-top:4px}
+.profile-empty,.profile-error{padding:20px;color:#9aabc0;text-align:center;font-size:12px}
+.profile-error,.auth-error{color:#ffd1ca}
+.profile-foot{margin-top:16px;padding-top:12px;border-top:1px solid #ffffff17;color:#74869d;font:10px 'DM Mono',monospace}
+.auth-error{position:fixed;left:14px;bottom:20px;z-index:910;max-width:calc(100% - 120px);padding:10px 12px;border:1px solid #74423f;border-radius:9px;background:#321f25;font-size:11px}
+@media(max-width:500px){.profile-tab{right:14px;bottom:14px}.profile-dialog{padding:18px}.profile-dialog-head h2{font-size:21px}.profile-backdrop{padding:10px}.profile-entry-top{flex-direction:column;gap:4px}}
