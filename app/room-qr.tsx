@@ -2,7 +2,7 @@
 import {useEffect,useId,useRef,useState} from "react";
 import {QRCodeSVG} from "qrcode.react";
 import type {Html5Qrcode} from "html5-qrcode";
-import {uiText} from "./i18n";
+import {uiText,type UiKey} from "./i18n";
 
 export function RoomQr({code,onScan,locale="es-US"}:{code?:string;onScan:(code:string)=>void;locale?:string}){
  const t=(key:Parameters<typeof uiText>[1])=>uiText(locale,key);
