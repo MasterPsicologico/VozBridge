@@ -35,12 +35,18 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
   const peerId = useRef("");
   const onTranslationRef = useRef(onTranslation);
   const onTurnStateRef = useRef(onTurnState);
+  const remoteLeaseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => { onTranslationRef.current = onTranslation; }, [onTranslation]);
   useEffect(() => { onTurnStateRef.current = onTurnState; }, [onTurnState]);
 
   const leave = useCallback(async () => {
     const channel = channelRef.current;
     channelRef.current = null;
+    if (remoteLeaseRef.current) clearTimeout(remoteLeaseRef.current);
+    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+    remoteLeaseRef.current = null;
+    heartbeatRef.current = null;
     if (channel && clientRef.current) await clientRef.current.removeChannel(channel);
     setStatus("off");
     setPeerCount(0);
@@ -84,10 +90,22 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
         .on("broadcast", { event: "turn" }, ({ payload }) => {
           const turn = payload as TurnState;
           if (!turn || turn.senderId === peerId.current) return;
+          // Stable peer-ID ordering resolves simultaneous starts; a short lease
+          // recovers automatically if a device disconnects without sending "inactive".
           const hasPriority = turn.senderId.localeCompare(peerId.current) < 0;
           if (hasPriority) {
+            if (remoteLeaseRef.current) clearTimeout(remoteLeaseRef.current);
             setRemoteSpeaking(turn.active);
             onTurnStateRef.current(turn.active);
+            if (turn.active) {
+              remoteLeaseRef.current = setTimeout(() => {
+                setRemoteSpeaking(false);
+                onTurnStateRef.current(false);
+                remoteLeaseRef.current = null;
+              }, 10000);
+            } else {
+              remoteLeaseRef.current = null;
+            }
           }
         })
         .on("presence", { event: "sync" }, () => {
@@ -144,12 +162,27 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
   const sendTurnState = useCallback((active: boolean) => {
     const channel = channelRef.current;
     if (!channel || status !== "connected" || !peerId.current) return;
-    void channel.send({ type: "broadcast", event: "turn", payload: { senderId: peerId.current, active, sentAt: Date.now() } });
-    if (!active) setRemoteSpeaking(false);
+    const publish = () => {
+      const current = channelRef.current;
+      if (current && peerId.current) {
+        void current.send({ type: "broadcast", event: "turn", payload: { senderId: peerId.current, active, sentAt: Date.now() } });
+      }
+    };
+    publish();
+    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+    heartbeatRef.current = null;
+    if (active) {
+      // Refresh the turn lease while speech recognition is active.
+      heartbeatRef.current = setInterval(publish, 3000);
+    } else {
+      setRemoteSpeaking(false);
+    }
   }, [status]);
 
   useEffect(() => () => {
     const channel = channelRef.current;
+    if (remoteLeaseRef.current) clearTimeout(remoteLeaseRef.current);
+    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     if (channel && clientRef.current) void clientRef.current.removeChannel(channel);
   }, []);
 
