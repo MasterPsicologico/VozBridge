@@ -156,7 +156,7 @@ export default function Home(){
    return;
   }
   await client.from("learning_items").upsert({
-   id:message.id,user_id:user.id,conversation_id:conversationId,
+   id:rowId,user_id:user.id,conversation_id:conversationId,
    original_text:message.original,translated_text:message.translated,
    source_language:message.source,target_language:message.target,review_state:"new"
   },{onConflict:"id",ignoreDuplicates:true});
