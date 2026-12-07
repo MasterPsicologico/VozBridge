@@ -18,7 +18,32 @@ export default function Home(){
   void promise.finally(()=>{if(inFlight.current?.promise===promise)inFlight.current=null;});
   return promise;
  },[from,to]);
- const speak=useCallback((text:string)=>{if(!text)return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=targetLang;u.rate=rate;const v=voices.current.find(x=>x.name===voice)||voices.current.find(x=>x.lang.toLowerCase().startsWith(to));if(v)u.voice=v;u.onstart=()=>setPhase("speaking");u.onend=()=>setPhase("idle");window.speechSynthesis.speak(u)},[targetLang,rate,voice,to]);
+ const speak=useCallback((text:string)=>{
+  if(!text)return;
+  const resumeListening=active.current;
+  if(resumeListening){
+   active.current=false;
+   if(timer.current)clearTimeout(timer.current);
+   rec.current?.stop();
+  }
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang=targetLang;
+  u.rate=rate;
+  const v=voices.current.find(x=>x.name===voice)||voices.current.find(x=>x.lang.toLowerCase().startsWith(to));
+  if(v)u.voice=v;
+  const finishSpeech=()=>{
+   if(resumeListening&&rec.current){
+    active.current=true;
+    setPhase("listening");
+    try{rec.current.start()}catch{setPhase("idle");active.current=false}
+   }else setPhase("idle");
+  };
+  u.onstart=()=>setPhase("speaking");
+  u.onend=finishSpeech;
+  u.onerror=finishSpeech;
+  window.speechSynthesis.speak(u)
+ },[targetLang,rate,voice,to]);
  const finish=useCallback(async()=>{if(finalizing.current||!source.current.trim()&&!interim.current.trim())return;finalizing.current=true;active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);rec.current?.stop();const all=(source.current+" "+interim.current).trim();const cached=lastTranslation.current?.text===all?lastTranslation.current.translation:"";const t=cached||await translate(all);if(t&&auto)speak(t);finalizing.current=false},[translate,auto,speak]);
  const schedule=()=>{if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void finish(),silence)};
  function start(){const w=window as Win,C=w.SpeechRecognition||w.webkitSpeechRecognition;if(!C){setError("Usa Chrome o Edge actualizado: este navegador no admite reconocimiento de voz.");return}window.speechSynthesis.cancel();req.current?.abort();lastTranslation.current=null;inFlight.current=null;setLatency(null);source.current="";interim.current="";if(translationTimer.current)clearTimeout(translationTimer.current);setSrc("");setPartial("");setDst("");setError("");finalizing.current=false;const r=new C();r.lang=sourceLang;r.continuous=true;r.interimResults=true;r.onstart=()=>{active.current=true;setPhase("listening")};r.onresult=e=>{let f="",p="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+" ";else p+=e.results[i][0].transcript}if(f){source.current=(source.current+" "+f).trim();setSrc(source.current)}interim.current=p;setPartial(p);const all=(source.current+" "+p).trim();if(all.length>2){if(translationTimer.current)clearTimeout(translationTimer.current);translationTimer.current=setTimeout(()=>void translate(all),350)}schedule()};r.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted"){setError("Error de micrófono: "+e.error);setPhase("error");active.current=false}};r.onend=()=>{if(active.current&&!finalizing.current){try{r.start()}catch{}}};rec.current=r;try{r.start()}catch{setError("No se pudo iniciar el micrófono")}}
