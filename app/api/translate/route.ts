@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!["es", "fr"].includes(source) || !["es", "fr"].includes(target) || source === target) {
+    if (typeof source !== "string" || typeof target !== "string" || !SUPPORTED_LANGUAGES.has(source) || !SUPPORTED_LANGUAGES.has(target) || source === target) {
       return NextResponse.json({ error: "Dirección no válida." }, { status: 400 });
     }
 
