@@ -4,7 +4,7 @@ import {QRCodeSVG} from "qrcode.react";
 import type {Html5Qrcode} from "html5-qrcode";
 import {uiText,type UiKey} from "./i18n";
 
-export function RoomQr({code,onScan,locale="es-US"}:{code?:string;onScan:(code:string)=>void;locale?:string;translate?:(key:UiKey)=>string}){
+export function RoomQr({code,onScan,locale="es-US",translate}:{code?:string;onScan:(code:string)=>void;locale?:string;translate?:(key:UiKey)=>string}){
  const t=translate||((key:UiKey)=>uiText(locale,key));
  const rawId=useId();const scannerId="vozbridge-scanner-"+rawId.replace(/[^a-zA-Z0-9_-]/g,"");
  const [qrValue,setQrValue]=useState("");const [scanning,setScanning]=useState(false);const [cameraError,setCameraError]=useState("");
