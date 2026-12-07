@@ -14,7 +14,7 @@ type ConversationRow = {
 
 type LearningRow = { id:string; original_text:string; translated_text:string; source_language:string; target_language:string; review_state:string; created_at:string };
 
-export function ProfilePanel({ user, displayName, onDisplayNameChange, locale = "es" }: {
+export function ProfilePanel({ user, displayName, onDisplayNameChange, }: {
   user: User | null;
   displayName: string;
   onDisplayNameChange: (value:string)=>void;
