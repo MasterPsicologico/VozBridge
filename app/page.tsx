@@ -59,7 +59,14 @@ export default function Home(){
  const room=useSharedRoom(onSharedTranslation,handleRemoteTurn);
  const autoJoinHandled=useRef(false);
  useEffect(()=>{const code=new URLSearchParams(window.location.search).get("room");if(!autoJoinHandled.current&&code&&/^\d{4}$/.test(code)){autoJoinHandled.current=true;room.setJoinCode(code);room.joinRoom(code)}},[room.joinRoom,room.setJoinCode]);
- useEffect(()=>{\n  if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});return;}\n  const cached=localizedCache.current.get(sourceLanguage);if(cached){setLocalizedUi(cached);return;}\n  const controller=new AbortController();\n  void fetch("/api/localize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:sourceLanguage}),signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"No se pudo traducir la interfaz.");return data.translations as Partial<Record<UiKey,string>>;}).then(translations=>{localizedCache.current.set(sourceLanguage,translations);setLocalizedUi(translations);}).catch(()=>{});\n  return()=>controller.abort();\n },[sourceLanguage]);\n const t=(key:UiKey)=>localizedUi[key]||uiText(sourceLanguage,key);
+ useEffect(()=>{
+  if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});return;}
+  const cached=localizedCache.current.get(sourceLanguage);if(cached){setLocalizedUi(cached);return;}
+  const controller=new AbortController();
+  void fetch("/api/localize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:sourceLanguage}),signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"No se pudo traducir la interfaz.");return data.translations as Partial<Record<UiKey,string>>;}).then(translations=>{localizedCache.current.set(sourceLanguage,translations);setLocalizedUi(translations);}).catch(()=>{});
+  return()=>controller.abort();
+ },[sourceLanguage]);
+ const t=(key:UiKey)=>localizedUi[key]||uiText(sourceLanguage,key);
  const from=sourceLanguage,to=targetLanguage,sourceLang=language(sourceLanguage).recognition,targetLang=language(targetLanguage).tts;
  useEffect(()=>{const load=()=>voices.current=window.speechSynthesis?.getVoices()||[];load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
  const translate=useCallback((text:string):Promise<string>=>{
