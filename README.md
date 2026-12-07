@@ -6,7 +6,9 @@ Traductor bidireccional de voz español ↔ francés, construido con Next.js 15.
 
 - Reconocimiento de voz mediante Web Speech API del navegador.
 - Transcripción parcial mientras la persona habla.
-- Envío incremental del texto al endpoint servidor de Next.js.
+- Envío incremental del texto al endpoint servidor de Next.js, con control de frecuencia para evitar solicitudes redundantes.
+- Las traducciones preliminares se solicitan cuando hay un avance de al menos tres palabras (o un límite de frase) y con una espera adaptativa de 650 ms.
+- Al terminar la intervención se traduce la frase completa; la reproducción automática utiliza esa traducción final, no una versión parcial.
 - Traducción mediante NVIDIA Riva Translate (NVCF), usando el modelo `megatronnmt_any_any_1b`.
 - Reproducción de la traducción mediante SpeechSynthesis del dispositivo.
 - Direcciones español → francés y francés → español.
