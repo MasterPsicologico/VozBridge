@@ -60,3 +60,27 @@ Esta versión no es todavía streaming de audio de extremo a extremo. El navegad
 El reconocimiento y las voces disponibles dependen del navegador, el dispositivo, los idiomas instalados y la conexión. Para el mejor soporte de reconocimiento, utiliza una versión actualizada de Chrome o Edge y mantén la pestaña visible en móvil.
 
 La futura integración de streaming real necesitará un servicio de voz que acepte audio en streaming en español y francés. No requiere cambiar el objetivo ni eliminar esta implementación: el flujo actual puede conservarse como alternativa.
+
+
+## Sala compartida en tiempo real
+
+La sala compartida permite que dos personas entren con un código de 10 caracteres y reciban las traducciones del otro participante por Supabase Realtime (Broadcast por WebSocket). Cada navegador conserva el reconocimiento, la traducción NVIDIA Riva y la síntesis de voz locales. Se envían únicamente texto y metadatos de idioma; no se transmite el audio del micrófono.
+
+### Configuración necesaria
+
+1. Crea un proyecto Supabase y copia el Project URL y la Publishable key desde el panel del proyecto.
+2. En Supabase → Realtime → Settings, permite canales públicos (Allow public access). La sala usa un código aleatorio de 10 caracteres como credencial de acceso temporal; quien tenga el código puede entrar mientras la sala esté activa.
+3. En Vercel → Project → Settings → Environment Variables, añade:
+   - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase.
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: clave publicable del proyecto.
+4. Vuelve a desplegar la aplicación para que Next.js incorpore las variables públicas.
+
+No introduzcas nunca una Supabase secret/service-role key en variables `NEXT_PUBLIC_*`. La sala es temporal y depende de que ambos usuarios permanezcan conectados; al salir o cerrar la pestaña se desconecta la presencia. El código es un secreto de acceso: compártelo solo con la persona prevista.
+
+### Comportamiento
+
+- El anfitrión genera un código y el invitado lo introduce en la misma web.
+- Los textos traducidos parciales se comparten para mostrar avances; el audio solo se reproduce al recibir una intervención final.
+- Cada usuario mantiene su propio sentido de traducción (español → francés o francés → español).
+- La voz remota usa el idioma destino del mensaje y pausa el micrófono local durante la reproducción para evitar realimentación.
+- La conversación compartida se conserva en pantalla mientras la página permanezca abierta; no se almacena como historial permanente.
