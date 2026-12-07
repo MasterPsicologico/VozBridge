@@ -136,18 +136,23 @@ export default function Home(){
   if(!message.final||!user||!conversationId)return;
   const client=getSupabaseBrowserClient();
   const localKey="vozbridge-local-history:"+user.id;
+  let rowId=message.id;
   try{
+   const mapKey="vozbridge-message-ids:"+user.id;
+   const idMap=JSON.parse(localStorage.getItem(mapKey)||"{}") as Record<string,string>;
+   if(!idMap[message.id]){idMap[message.id]=crypto.randomUUID();localStorage.setItem(mapKey,JSON.stringify(idMap))}
+   rowId=idMap[message.id];
    const current=JSON.parse(localStorage.getItem(localKey)||"[]") as SharedTranslation[];
    if(!current.some(item=>item.id===message.id)){current.push(message);localStorage.setItem(localKey,JSON.stringify(current.slice(-500)))}
-  }catch{}
+  }catch{rowId=crypto.randomUUID()}
   const {error:messageError}=await client.from("messages").upsert({
-   id:message.id,conversation_id:conversationId,sender_id:user.id,
+   id:rowId,conversation_id:conversationId,sender_id:user.id,
    original_text:message.original,translated_text:message.translated,
    source_language:message.source,target_language:message.target,is_final:true,
    created_at:new Date(message.sentAt).toISOString()
   },{onConflict:"id",ignoreDuplicates:true});
   if(messageError){
-   try{const queue=JSON.parse(localStorage.getItem("vozbridge-sync-queue:"+user.id)||"[]");if(!queue.some((item:any)=>item.id===message.id)){queue.push(message);localStorage.setItem("vozbridge-sync-queue:"+user.id,JSON.stringify(queue.slice(-500)))}}catch{}
+   try{const queue=JSON.parse(localStorage.getItem("vozbridge-sync-queue:"+user.id)||"[]");if(!queue.some((item:any)=>item.message?.id===message.id)){queue.push({message,rowId});localStorage.setItem("vozbridge-sync-queue:"+user.id,JSON.stringify(queue.slice(-500)))}}catch{}
    return;
   }
   await client.from("learning_items").upsert({
@@ -161,14 +166,14 @@ export default function Home(){
   if(!user||!conversationId)return;
   const key="vozbridge-sync-queue:"+user.id;
   const flush=async()=>{
-   let queue:SharedTranslation[]=[];
+   let queue:{message:SharedTranslation;rowId:string}[]=[];
    try{queue=JSON.parse(localStorage.getItem(key)||"[]")}catch{return}
    if(!queue.length)return;
    const client=getSupabaseBrowserClient();
-   const rows=queue.map(message=>({id:message.id,conversation_id:conversationId,sender_id:user.id,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,is_final:true,created_at:new Date(message.sentAt).toISOString()}));
+   const rows=queue.map(({message,rowId})=>({id:rowId,conversation_id:conversationId,sender_id:user.id,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,is_final:true,created_at:new Date(message.sentAt).toISOString()}));
    const result=await client.from("messages").upsert(rows,{onConflict:"id",ignoreDuplicates:true});
    if(!result.error){
-    const learning=queue.map(message=>({id:message.id,user_id:user.id,conversation_id:conversationId,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,review_state:"new"}));
+    const learning=queue.map(({message,rowId})=>({id:rowId,user_id:user.id,conversation_id:conversationId,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,review_state:"new"}));
     await client.from("learning_items").upsert(learning,{onConflict:"id",ignoreDuplicates:true});
     try{localStorage.removeItem(key)}catch{}
    }
