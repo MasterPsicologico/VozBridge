@@ -3,6 +3,9 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useSharedRoom,type SharedTranslation} from "./shared-room";
 import {RoomQr} from "./room-qr";
 import {uiText,type UiKey} from "./i18n";
+import {getSupabaseBrowserClient} from "../lib/supabase-browser";
+import {ProfilePanel} from "./profile-panel";
+import type {User} from "@supabase/supabase-js";
 
 type Language={code:string;label:string;flag:string;recognition:string;tts:string};
 const LANGUAGES:Language[]=[
@@ -53,9 +56,57 @@ export default function Home(){
  const rec=useRef<Rec|null>(null),active=useRef(false),resumeAfterRemote=useRef(false),finalizing=useRef(false),source=useRef(""),interim=useRef(""),timer=useRef<any>(null),translationTimer=useRef<any>(null),req=useRef<AbortController|null>(null),seq=useRef(0),voices=useRef<SpeechSynthesisVoice[]>([]),lastTranslation=useRef<{text:string;translation:string}|null>(null),inFlight=useRef<{text:string;promise:Promise<string>}|null>(null),translationCache=useRef(new Map<string,string>()),speechSeq=useRef(0),lastPartialText=useRef(""),lastPartialAt=useRef(0),partialRequestedWords=useRef(0);
  const [latency,setLatency]=useState<number|null>(null),[requestCount,setRequestCount]=useState(0),[sharedMessages,setSharedMessages]=useState<SharedTranslation[]>([]),[incomingPreview,setIncomingPreview]=useState(""),[roomOpen,setRoomOpen]=useState(false),[localizedUi,setLocalizedUi]=useState<Partial<Record<UiKey,string>>>({});
  const [localizedUiLocale,setLocalizedUiLocale]=useState("es-US"),[localeLoadError,setLocaleLoadError]=useState(false),[localeRetry,setLocaleRetry]=useState(0);
+ const [user,setUser]=useState<User|null>(null),[displayName,setDisplayName]=useState("Usuario"),[authReady,setAuthReady]=useState(false),[authError,setAuthError]=useState(""),[conversationId,setConversationId]=useState("");
+ const persistMessageRef=useRef<(message:SharedTranslation)=>void>(()=>{});
  const localizedCache=useRef(new Map<string,Partial<Record<UiKey,string>>>());
+ useEffect(()=>{
+  let cancelled=false;
+  const initialize=async()=>{
+   try{
+    const client=getSupabaseBrowserClient();
+    let {data:{session},error}=await client.auth.getSession();
+    if(error)throw error;
+    if(!session){
+     const result=await client.auth.signInAnonymously();
+     if(result.error)throw result.error;
+     session=result.data.session;
+    }
+    if(!session?.user)throw new Error("No se pudo crear la identidad automática.");
+    const currentUser=session.user;
+    if(cancelled)return;
+    setUser(currentUser);
+    const profile=await client.from("profiles").select("display_name").eq("id",currentUser.id).maybeSingle();
+    if(!cancelled&&profile.data?.display_name)setDisplayName(profile.data.display_name);
+    const storageKey="vozbridge-active-conversation:"+currentUser.id;
+    let activeId="";
+    try{activeId=localStorage.getItem(storageKey)||""}catch{}
+    if(activeId){
+     const existing=await client.from("conversations").select("id").eq("id",activeId).maybeSingle();
+     if(existing.error||!existing.data)activeId="";
+    }
+    if(!activeId){
+     const created=await client.from("conversations").insert({owner_id:currentUser.id,conversation_type:"private",title:"Conversación "+new Date().toLocaleDateString(),source_language:sourceLanguage,target_language:targetLanguage}).select("id").single();
+     if(created.error)throw created.error;
+     activeId=created.data.id;
+     try{localStorage.setItem(storageKey,activeId)}catch{}
+    }
+    if(!cancelled)setConversationId(activeId);
+   }catch(e){
+    if(!cancelled)setAuthError(e instanceof Error?e.message:"No se pudo iniciar el perfil.");
+   }finally{if(!cancelled)setAuthReady(true)}
+  };
+  void initialize();
+  const clientUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const clientKey=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  let subscription:{unsubscribe:()=>void}|null=null;
+  if(clientUrl&&clientKey){
+   try{subscription=getSupabaseBrowserClient().auth.onAuthStateChange((_event,session)=>{if(session?.user&&!cancelled)setUser(session.user)}).data.subscription}catch{}
+  }
+  return()=>{cancelled=true;subscription?.unsubscribe()};
+ },[]);
+
  const remoteSpeakRef=useRef<(text:string,lang:string)=>void>(()=>{});
- const onSharedTranslation=useCallback((message:SharedTranslation)=>{if(!message.final){setIncomingPreview(message.translated);return;}setIncomingPreview("");setSharedMessages(items=>[...items.slice(-19),message]);if(auto)remoteSpeakRef.current(message.translated,message.target)},[auto]);
+ const onSharedTranslation=useCallback((message:SharedTranslation)=>{if(!message.final){setIncomingPreview(message.translated);return;}setIncomingPreview("");setSharedMessages(items=>[...items.slice(-19),message]);persistMessageRef.current(message);if(auto)remoteSpeakRef.current(message.translated,message.target)},[auto]);
  const handleRemoteTurn=useCallback((remoteActive:boolean)=>{if(remoteActive&&active.current){resumeAfterRemote.current=true;active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);rec.current?.stop();setPhase("idle");setError(localizedUi.roomPriority||uiText(sourceLanguage,"roomPriority"));}else if(!remoteActive){setError("");if(resumeAfterRemote.current&&rec.current){resumeAfterRemote.current=false;active.current=true;setPhase("listening");try{rec.current.start()}catch{active.current=false;setPhase("idle")}}}},[sourceLanguage,localizedUi.roomPriority]);
  const room=useSharedRoom(onSharedTranslation,handleRemoteTurn);
  const autoJoinHandled=useRef(false);
@@ -81,6 +132,50 @@ export default function Home(){
  },[sourceLanguage,localeRetry]);
  const localeReady=sourceLanguage==="es-US"||sourceLanguage==="es-ES"||localizedUiLocale===sourceLanguage;
  const t=(key:UiKey)=>sourceLanguage==="es-US"||sourceLanguage==="es-ES"?uiText(sourceLanguage,key):(localizedUiLocale===sourceLanguage?localizedUi[key]||"": "");
+ const persistMessage=useCallback(async(message:SharedTranslation)=>{
+  if(!message.final||!user||!conversationId)return;
+  const client=getSupabaseBrowserClient();
+  const localKey="vozbridge-local-history:"+user.id;
+  try{
+   const current=JSON.parse(localStorage.getItem(localKey)||"[]") as SharedTranslation[];
+   if(!current.some(item=>item.id===message.id)){current.push(message);localStorage.setItem(localKey,JSON.stringify(current.slice(-500)))}
+  }catch{}
+  const {error:messageError}=await client.from("messages").upsert({
+   id:message.id,conversation_id:conversationId,sender_id:user.id,
+   original_text:message.original,translated_text:message.translated,
+   source_language:message.source,target_language:message.target,is_final:true,
+   created_at:new Date(message.sentAt).toISOString()
+  },{onConflict:"id",ignoreDuplicates:true});
+  if(messageError){
+   try{const queue=JSON.parse(localStorage.getItem("vozbridge-sync-queue:"+user.id)||"[]");if(!queue.some((item:any)=>item.id===message.id)){queue.push(message);localStorage.setItem("vozbridge-sync-queue:"+user.id,JSON.stringify(queue.slice(-500)))}}catch{}
+   return;
+  }
+  await client.from("learning_items").upsert({
+   id:message.id,user_id:user.id,conversation_id:conversationId,
+   original_text:message.original,translated_text:message.translated,
+   source_language:message.source,target_language:message.target,review_state:"new"
+  },{onConflict:"id",ignoreDuplicates:true});
+ },[user,conversationId]);
+ useEffect(()=>{persistMessageRef.current=(message)=>{void persistMessage(message)}},[persistMessage]);
+ useEffect(()=>{
+  if(!user||!conversationId)return;
+  const key="vozbridge-sync-queue:"+user.id;
+  const flush=async()=>{
+   let queue:SharedTranslation[]=[];
+   try{queue=JSON.parse(localStorage.getItem(key)||"[]")}catch{return}
+   if(!queue.length)return;
+   const client=getSupabaseBrowserClient();
+   const rows=queue.map(message=>({id:message.id,conversation_id:conversationId,sender_id:user.id,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,is_final:true,created_at:new Date(message.sentAt).toISOString()}));
+   const result=await client.from("messages").upsert(rows,{onConflict:"id",ignoreDuplicates:true});
+   if(!result.error){
+    const learning=queue.map(message=>({id:message.id,user_id:user.id,conversation_id:conversationId,original_text:message.original,translated_text:message.translated,source_language:message.source,target_language:message.target,review_state:"new"}));
+    await client.from("learning_items").upsert(learning,{onConflict:"id",ignoreDuplicates:true});
+    try{localStorage.removeItem(key)}catch{}
+   }
+  };
+  void flush();window.addEventListener("online",flush);
+  return()=>window.removeEventListener("online",flush);
+ },[user,conversationId]);
  const localizedRoomError=room.roomError?(room.roomError.includes("Supabase")?t("supabaseSetupError"):room.roomError.includes("4 dígitos")?t("invalidRoomCode"):room.roomError.includes("conectar a la sala")?t("roomConnectError"):room.roomError):"";
  const from=sourceLanguage,to=targetLanguage,sourceLang=language(sourceLanguage).recognition,targetLang=language(targetLanguage).tts;
  useEffect(()=>{const load=()=>voices.current=window.speechSynthesis?.getVoices()||[];load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
@@ -129,10 +224,11 @@ export default function Home(){
   window.speechSynthesis.speak(u)
  },[rate,voice,to,room.sendTurnState]);
  useEffect(()=>{remoteSpeakRef.current=(text,lang)=>speak(text,lang)},[speak]);
- const finish=useCallback(async()=>{if(finalizing.current||!source.current.trim()&&!interim.current.trim())return;finalizing.current=true;active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);rec.current?.stop();const all=(source.current+" "+interim.current).trim();const cached=lastTranslation.current?.text===all?lastTranslation.current.translation:"";const t=cached||await translate(all);if(t){const cacheKey=from+"\\u0000"+to+"\\u0000"+all.trim().replace(/\\s+/g," ").toLocaleLowerCase();translationCache.current.set(cacheKey,t);if(translationCache.current.size>60){const oldest=translationCache.current.keys().next().value;if(oldest)translationCache.current.delete(oldest)}const message:SharedTranslation={id:crypto.randomUUID(),senderId:"local",original:all,translated:t,source:from,target:to,final:true,sentAt:Date.now()};room.sendTranslation({id:message.id,original:all,translated:t,source:from,target:to,final:true});setSharedMessages(items=>[...items.slice(-19),message]);setIncomingPreview("");if(auto)speak(t);else room.sendTurnState(false)}else room.sendTurnState(false);finalizing.current=false},[translate,auto,speak,room.sendTranslation,room.sendTurnState,from,to]);
+ const finish=useCallback(async()=>{if(finalizing.current||!source.current.trim()&&!interim.current.trim())return;finalizing.current=true;active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);rec.current?.stop();const all=(source.current+" "+interim.current).trim();const cached=lastTranslation.current?.text===all?lastTranslation.current.translation:"";const t=cached||await translate(all);if(t){const cacheKey=from+"\\u0000"+to+"\\u0000"+all.trim().replace(/\\s+/g," ").toLocaleLowerCase();translationCache.current.set(cacheKey,t);if(translationCache.current.size>60){const oldest=translationCache.current.keys().next().value;if(oldest)translationCache.current.delete(oldest)}const message:SharedTranslation={id:crypto.randomUUID(),senderId:"local",original:all,translated:t,source:from,target:to,final:true,sentAt:Date.now()};room.sendTranslation({id:message.id,original:all,translated:t,source:from,target:to,final:true});setSharedMessages(items=>[...items.slice(-19),message]);persistMessageRef.current(message);setIncomingPreview("");if(auto)speak(t);else room.sendTurnState(false)}else room.sendTurnState(false);finalizing.current=false},[translate,auto,speak,room.sendTranslation,room.sendTurnState,from,to]);
  const schedule=()=>{if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void finish(),silence)};
  function start(){const w=window as Win,C=w.SpeechRecognition||w.webkitSpeechRecognition;if(!C){setError(localizedUi.browserError||uiText(sourceLanguage,"browserError"));return}speechSeq.current++;window.speechSynthesis.cancel();req.current?.abort();lastTranslation.current=null;inFlight.current=null;lastPartialText.current="";lastPartialAt.current=0;partialRequestedWords.current=0;setLatency(null);setRequestCount(0);source.current="";interim.current="";if(translationTimer.current)clearTimeout(translationTimer.current);setSrc("");setPartial("");setDst("");setError("");finalizing.current=false;const r=new C();r.lang=sourceLang;r.continuous=true;r.interimResults=true;r.onstart=()=>{active.current=true;room.sendTurnState(true);setPhase("listening")};r.onresult=e=>{let f="",p="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+" ";else p+=e.results[i][0].transcript}if(f){source.current=(source.current+" "+f).trim();setSrc(source.current)}interim.current=p;setPartial(p);const all=(source.current+" "+p).trim();const words=all?all.split(/\s+/).length:0;const previousWords=lastPartialText.current?lastPartialText.current.split(/\s+/).length:0;const grewBy=words-Math.max(previousWords,partialRequestedWords.current);const hasBoundary=/[,.!?;:]$/.test(all);const firstUsefulSnapshot=!lastPartialText.current&&words>=2;if(all.length>2&&(firstUsefulSnapshot||grewBy>=1||hasBoundary)&&all!==lastPartialText.current){lastPartialText.current=all;if(translationTimer.current)clearTimeout(translationTimer.current);const adaptiveInterval=latency===null?400:Math.max(300,Math.min(650,Math.round(latency*0.45)));const wait=Math.max(0,adaptiveInterval-(Date.now()-lastPartialAt.current));translationTimer.current=setTimeout(()=>{const snapshot=(source.current+" "+interim.current).trim();if(snapshot===lastPartialText.current&&snapshot!==lastTranslation.current?.text){lastPartialAt.current=Date.now();partialRequestedWords.current=snapshot.split(/\s+/).length;void translate(snapshot).then(translated=>{if(translated)room.sendTranslation({id:crypto.randomUUID(),original:snapshot,translated,source:from,target:to,final:false})})}},wait)}schedule()};r.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted"){setError((localizedUi.micError||uiText(sourceLanguage,"micError"))+": "+e.error);setPhase("error");active.current=false}};r.onend=()=>{if(active.current&&!finalizing.current){try{r.start()}catch{}}};rec.current=r;try{r.start()}catch{setError(localizedUi.startMicError||uiText(sourceLanguage,"startMicError"))}}
  function reset(){speechSeq.current++;active.current=false;resumeAfterRemote.current=false;room.sendTurnState(false);if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);lastTranslation.current=null;inFlight.current=null;translationCache.current.clear();lastPartialText.current="";lastPartialAt.current=0;partialRequestedWords.current=0;setLatency(null);setRequestCount(0);req.current?.abort();rec.current?.abort();window.speechSynthesis.cancel();source.current="";interim.current="";setSrc("");setPartial("");setDst("");setError("");setPhase("idle");setSharedMessages([]);setIncomingPreview("")}
+ useEffect(()=>{if(room.status==="connected"&&conversationId&&user){void getSupabaseBrowserClient().from("conversations").update({conversation_type:"shared",title:"Conversación compartida"}).eq("id",conversationId).eq("owner_id",user.id)}},[room.status,conversationId,user]);
  const list=voices.current.filter(v=>v.lang.toLowerCase().startsWith(language(targetLanguage).tts.toLowerCase().split("-")[0]));
  const sourceInfo=language(sourceLanguage),targetInfo=language(targetLanguage);
  if(!localeReady){
@@ -147,5 +243,5 @@ export default function Home(){
  {error&&<div className="error">{error}</div>}<div className="note">✓ {t("note")}</div>{room.status==="connected"&&<div className="remote-preview"><small>{t("incoming")}</small><p>{incomingPreview||t("waiting")}</p></div>}</section>
  {sharedMessages.length>0&&<section className="shared-history"><div className="history-heading"><small>{t("historyTitle")}</small><span>{sharedMessages.length} / 20</span></div>{sharedMessages.map(message=><article key={message.id}><span>{message.senderId==="local"?t("you"):t("other")} · {language(message.source).label} → {language(message.target).label} · {new Date(message.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span><p>{message.original}</p><strong>{message.translated}</strong><div className="history-actions"><button type="button" onClick={()=>void navigator.clipboard.writeText(message.original)}>{t("copyOriginal")}</button><button type="button" onClick={()=>void navigator.clipboard.writeText(message.translated)}>{t("copyTranslation")}</button><button type="button" onClick={()=>speak(message.translated,message.target)}>▶ {t("replayTranslation")}</button></div></article>)}</section>}
  <section className="settings"><small>{t("quickSettings")}</small><div className="setting-grid"><label>{t("targetVoice")}<select value={voice} onChange={e=>setVoice(e.target.value)}><option value="">{t("automatic")}</option>{list.map(v=><option key={v.name}>{v.name}</option>)}</select></label><label>{t("speed")} · {rate.toFixed(1)}×<input type="range" min=".7" max="1.2" step=".1" value={rate} onChange={e=>setRate(+e.target.value)}/></label><label>{t("silence")} · {silence} ms<input type="range" min="600" max="1800" step="50" value={silence} onChange={e=>setSilence(+e.target.value)}/></label><label className="check">{t("autoPlayback")}<input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/></label></div></section>
- <section className="diag"><small>{t("diagnostics")}</small><div>{t("recognition")} · {t("translationEngine")} · {t("deviceVoice")}</div><div>{t("lastRequest")}: {latency===null?"—":latency+" ms"} · {t("requests")}: {requestCount}</div><div>{t("optimization")}</div></section><footer className="bottom"><span>vozbridge · {t("tagline")}</span><button onClick={reset}>{t("clear")} ↗</button></footer></main>
+ <section className="diag"><small>{t("diagnostics")}</small><div>{t("recognition")} · {t("translationEngine")} · {t("deviceVoice")}</div><div>{t("lastRequest")}: {latency===null?"—":latency+" ms"} · {t("requests")}: {requestCount}</div><div>{t("optimization")}</div></section><footer className="bottom"><span>vozbridge · {t("tagline")}</span><button onClick={reset}>{t("clear")} ↗</button></footer><ProfilePanel user={user} displayName={displayName} onDisplayNameChange={setDisplayName} locale={sourceLanguage}/>{authError&&<div className="auth-error">{authError}</div>}</main>
 }
