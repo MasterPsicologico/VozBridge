@@ -62,11 +62,13 @@ export default function Home(){
  useEffect(()=>{
   if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});return;}
   const cached=localizedCache.current.get(sourceLanguage);if(cached){setLocalizedUi(cached);return;}
+  setLocalizedUi({});
   const controller=new AbortController();
   void fetch("/api/localize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:sourceLanguage}),signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"No se pudo traducir la interfaz.");return data.translations as Partial<Record<UiKey,string>>;}).then(translations=>{localizedCache.current.set(sourceLanguage,translations);setLocalizedUi(translations);}).catch(()=>{});
   return()=>controller.abort();
  },[sourceLanguage]);
- const t=(key:UiKey)=>localizedUi[key]||uiText(sourceLanguage,key);\n const localizedRoomError=room.roomError?(room.roomError.includes("Supabase")?t("supabaseSetupError"):room.roomError.includes("4 dígitos")?t("invalidRoomCode"):room.roomError.includes("conectar a la sala")?t("roomConnectError"):room.roomError):"";
+ const t=(key:UiKey)=>localizedUi[key]||uiText(sourceLanguage,key);
+ const localizedRoomError=room.roomError?(room.roomError.includes("Supabase")?t("supabaseSetupError"):room.roomError.includes("4 dígitos")?t("invalidRoomCode"):room.roomError.includes("conectar a la sala")?t("roomConnectError"):room.roomError):"";
  const from=sourceLanguage,to=targetLanguage,sourceLang=language(sourceLanguage).recognition,targetLang=language(targetLanguage).tts;
  useEffect(()=>{const load=()=>voices.current=window.speechSynthesis?.getVoices()||[];load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
  const translate=useCallback((text:string):Promise<string>=>{
