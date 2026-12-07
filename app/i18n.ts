@@ -32,3 +32,5 @@ export function uiText(locale:string,key:UiKey):string {
  const pack=normalized==="es-US"?es:packs[normalized]||packs.en;
  return pack[key]||es[key]||key;
 }
+
+export const UI_TEXTS_ES = es;
