@@ -63,7 +63,7 @@ function translate(
     const sourceLanguage = source === "es" ? "es-US" : "fr";
     const targetLanguage = target === "fr" ? "fr" : "es-US";
     let settled = false;
-    let call: grpc.ClientUnaryCall;
+    let call: grpc.ClientUnaryCall | undefined;
 
     const cleanup = () => signal?.removeEventListener("abort", onAbort);
     const finish = (callback: () => void) => {
