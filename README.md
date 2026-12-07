@@ -1,35 +1,60 @@
 # VozBridge
 
-Traductor bidireccional de voz español ↔ francés, construido desde cero con Next.js 15.
+Traductor bidireccional de voz español ↔ francés, construido con Next.js 15.
 
-## Funciones
-- Reconocimiento de voz del navegador con resultados parciales (Web Speech API).
-- Traducción incremental mediante endpoint servidor.
-- Detección de silencio y traducción final antes de reproducir voz.
-- Voz automática con SpeechSynthesis del dispositivo.
-- Selector de dirección, voz, velocidad y diagnóstico básico.
-- La clave NVIDIA permanece en el servidor.
-- Traducción mediante NVIDIA Riva Translate 4B Instruct v2, especializado en traducción.
+## Cómo funciona actualmente
 
-## Desarrollo
-Requiere Node.js 20.9+ y una clave NVIDIA API.
+- Reconocimiento de voz mediante Web Speech API del navegador.
+- Transcripción parcial mientras la persona habla.
+- Envío incremental del texto al endpoint servidor de Next.js.
+- Traducción mediante NVIDIA Riva Translate (NVCF), usando el modelo `megatronnmt_any_any_1b`.
+- Reproducción de la traducción mediante SpeechSynthesis del dispositivo.
+- Direcciones español → francés y francés → español.
+- Detección de pausas para traducir la intervención final.
+- Selector de voz, velocidad y duración de silencio.
+- El micrófono se pausa durante la reproducción manual de voz y se reanuda al terminar si la conversación seguía activa.
+- La clave de NVIDIA se mantiene en el servidor.
+
+## Requisitos
+
+- Node.js 20.9 o posterior.
+- Una clave NVIDIA API con acceso al endpoint NVCF configurado.
+
+## Desarrollo local
 
 ```bash
 npm install
 cp .env.example .env.local
-# Configura NVIDIA_API_KEY en .env.local
+```
+
+Añade la variable siguiente a `.env.local`:
+
+```env
+NVIDIA_API_KEY=tu_clave
+```
+
+Inicia el servidor:
+
+```bash
 npm run dev
 ```
 
 Abre http://localhost:3000.
 
-## Variables
-- NVIDIA_API_KEY (requerida)
-- NVIDIA_MODEL (opcional; por defecto nvidia/riva-translate-4b-instruct-v2)
-- NVIDIA_BASE_URL (opcional)
+## Variables de entorno
 
-## Vercel
-Importa este repositorio en Vercel, añade NVIDIA_API_KEY en Project Settings → Environment Variables y despliega.
+- `NVIDIA_API_KEY`: requerida por `app/api/translate/route.ts`.
 
-## Limitaciones MVP
-Web Speech API y SpeechSynthesis dependen del navegador, dispositivo y voces instaladas. La traducción incremental realiza peticiones HTTP de texto actualizado; no es todavía un pipeline de voz en streaming de extremo a extremo. La latencia varía según red y proveedor. Mantén la pestaña visible en móvil.
+La aplicación no lee actualmente `NVIDIA_MODEL` ni `NVIDIA_BASE_URL`; el identificador de función y el modelo están configurados en el endpoint servidor.
+
+## Despliegue en Vercel
+
+Configura `NVIDIA_API_KEY` en Project Settings → Environment Variables y despliega la rama `main`.
+
+## Limitaciones actuales
+
+Esta versión no es todavía streaming de audio de extremo a extremo. El navegador reconoce fragmentos de voz y envía texto parcial al servidor; NVIDIA devuelve traducciones de texto mediante solicitudes gRPC individuales. La voz traducida se genera localmente con SpeechSynthesis.
+
+El reconocimiento y las voces disponibles dependen del navegador, el dispositivo, los idiomas instalados y la conexión. Para el mejor soporte de reconocimiento, utiliza una versión actualizada de Chrome o Edge y mantén la pestaña visible en móvil.
+
+La futura integración de streaming real necesitará un servicio de voz que acepte audio en streaming en español y francés. No requiere cambiar el objetivo ni eliminar esta implementación: el flujo actual puede conservarse como alternativa.
