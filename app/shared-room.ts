@@ -8,8 +8,8 @@ export type SharedTranslation = {
   senderId: string;
   original: string;
   translated: string;
-  source: "es" | "fr";
-  target: "es" | "fr";
+  source: string;
+  target: string;
   final: boolean;
   sentAt: number;
 };
