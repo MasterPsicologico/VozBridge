@@ -52,6 +52,7 @@ export default function Home(){
  const [sourceLanguage,setSourceLanguage]=useState("es-US"),[targetLanguage,setTargetLanguage]=useState("fr"),[phase,setPhase]=useState("idle"),[src,setSrc]=useState(""),[partial,setPartial]=useState(""),[dst,setDst]=useState(""),[error,setError]=useState(""),[rate,setRate]=useState(1),[silence,setSilence]=useState(950),[auto,setAuto]=useState(true),[voice,setVoice]=useState("");
  const rec=useRef<Rec|null>(null),active=useRef(false),finalizing=useRef(false),source=useRef(""),interim=useRef(""),timer=useRef<any>(null),translationTimer=useRef<any>(null),req=useRef<AbortController|null>(null),seq=useRef(0),voices=useRef<SpeechSynthesisVoice[]>([]),lastTranslation=useRef<{text:string;translation:string}|null>(null),inFlight=useRef<{text:string;promise:Promise<string>}|null>(null),translationCache=useRef(new Map<string,string>()),speechSeq=useRef(0),lastPartialText=useRef(""),lastPartialAt=useRef(0),partialRequestedWords=useRef(0);
  const [latency,setLatency]=useState<number|null>(null),[requestCount,setRequestCount]=useState(0),[sharedMessages,setSharedMessages]=useState<SharedTranslation[]>([]),[incomingPreview,setIncomingPreview]=useState(""),[roomOpen,setRoomOpen]=useState(false),[localizedUi,setLocalizedUi]=useState<Partial<Record<UiKey,string>>>({});
+ const [localizedUiLocale,setLocalizedUiLocale]=useState("es-US"),[localeLoadError,setLocaleLoadError]=useState(false),[localeRetry,setLocaleRetry]=useState(0);
  const localizedCache=useRef(new Map<string,Partial<Record<UiKey,string>>>());
  const remoteSpeakRef=useRef<(text:string,lang:string)=>void>(()=>{});
  const onSharedTranslation=useCallback((message:SharedTranslation)=>{if(!message.final){setIncomingPreview(message.translated);return;}setIncomingPreview("");setSharedMessages(items=>[...items.slice(-19),message]);if(auto)remoteSpeakRef.current(message.translated,message.target)},[auto]);
@@ -60,14 +61,26 @@ export default function Home(){
  const autoJoinHandled=useRef(false);
  useEffect(()=>{const code=new URLSearchParams(window.location.search).get("room");if(!autoJoinHandled.current&&code&&/^\d{4}$/.test(code)){autoJoinHandled.current=true;room.setJoinCode(code);room.joinRoom(code)}},[room.joinRoom,room.setJoinCode]);
  useEffect(()=>{
-  if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});return;}
-  const cached=localizedCache.current.get(sourceLanguage);if(cached){setLocalizedUi(cached);return;}
-  setLocalizedUi({});
-  const controller=new AbortController();
-  void fetch("/api/localize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:sourceLanguage}),signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"No se pudo traducir la interfaz.");return data.translations as Partial<Record<UiKey,string>>;}).then(translations=>{localizedCache.current.set(sourceLanguage,translations);setLocalizedUi(translations);}).catch(()=>{});
+  if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);return;}
+  const storageKey="vozbridge-ui-package-v2:"+sourceLanguage;
+  const cached=localizedCache.current.get(sourceLanguage);
+  if(cached){setLocalizedUi(cached);setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);return;}
+  try{
+   const stored=localStorage.getItem(storageKey);
+   if(stored){
+    const parsed=JSON.parse(stored) as Partial<Record<UiKey,string>>;
+    if(Object.keys(parsed).length>=60&&Object.values(parsed).every(value=>typeof value==="string"&&value.trim())){
+     localizedCache.current.set(sourceLanguage,parsed);setLocalizedUi(parsed);setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);return;
+    }
+    localStorage.removeItem(storageKey);
+   }
+  }catch{}
+  const controller=new AbortController();setLocaleLoadError(false);
+  void fetch("/api/localize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:sourceLanguage}),signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Localization failed");const translations=data.translations as Partial<Record<UiKey,string>>;if(!translations||Object.keys(translations).length<60||Object.values(translations).some(value=>typeof value!=="string"||!value.trim()))throw new Error("Incomplete language package");return translations;}).then(translations=>{localizedCache.current.set(sourceLanguage,translations);try{localStorage.setItem(storageKey,JSON.stringify(translations))}catch{}setLocalizedUi(translations);setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);}).catch(error=>{if(error?.name!=="AbortError")setLocaleLoadError(true)});
   return()=>controller.abort();
- },[sourceLanguage]);
- const t=(key:UiKey)=>localizedUi[key]||uiText(sourceLanguage,key);
+ },[sourceLanguage,localeRetry]);
+ const localeReady=sourceLanguage==="es-US"||sourceLanguage==="es-ES"||localizedUiLocale===sourceLanguage;
+ const t=(key:UiKey)=>sourceLanguage==="es-US"||sourceLanguage==="es-ES"?uiText(sourceLanguage,key):(localizedUiLocale===sourceLanguage?localizedUi[key]||"": "");
  const localizedRoomError=room.roomError?(room.roomError.includes("Supabase")?t("supabaseSetupError"):room.roomError.includes("4 dígitos")?t("invalidRoomCode"):room.roomError.includes("conectar a la sala")?t("roomConnectError"):room.roomError):"";
  const from=sourceLanguage,to=targetLanguage,sourceLang=language(sourceLanguage).recognition,targetLang=language(targetLanguage).tts;
  useEffect(()=>{const load=()=>voices.current=window.speechSynthesis?.getVoices()||[];load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
@@ -122,6 +135,9 @@ export default function Home(){
  function reset(){speechSeq.current++;active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);lastTranslation.current=null;inFlight.current=null;translationCache.current.clear();lastPartialText.current="";lastPartialAt.current=0;partialRequestedWords.current=0;setLatency(null);setRequestCount(0);req.current?.abort();rec.current?.abort();window.speechSynthesis.cancel();source.current="";interim.current="";setSrc("");setPartial("");setDst("");setError("");setPhase("idle");setSharedMessages([]);setIncomingPreview("")}
  const list=voices.current.filter(v=>v.lang.toLowerCase().startsWith(language(targetLanguage).tts.toLowerCase().split("-")[0]));
  const sourceInfo=language(sourceLanguage),targetInfo=language(targetLanguage);
+ if(!localeReady){
+  return <main className="wrap locale-package-screen" aria-live="polite"><div className="locale-package-card"><span className="locale-package-spinner"/><strong>{language(sourceLanguage).flag} {language(sourceLanguage).label}</strong>{localeLoadError?<button type="button" className="locale-package-retry" onClick={()=>setLocaleRetry(value=>value+1)} aria-label="Retry language package">↻</button>:null}</div></main>;
+ }
  return <main className="wrap"><header><a className="logo" href="#"><b>V</b> voz<span>bridge</span></a><button type="button" className="status live-trigger" onClick={()=>setRoomOpen(true)} aria-label={t("openRoom")}><i className="on"/>LIVE</button></header>
  <section className="hero"><small>{t("interpreter")} · {sourceInfo.label} ↔ {targetInfo.label}</small><h1>{t("headline")}<br/><em>{t("headlineEnd")}.</em></h1><p>{t("hero")}</p></section>
  {roomOpen&&<div className="room-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setRoomOpen(false)}}><div className="room-modal-dialog" role="dialog" aria-modal="true" aria-label={t("sharedRoom")}><section className="room-panel"><div className="room-modal-heading"><div className="room-modal-title"><small>{t("sharedRoom")}</small><b>{room.status==="connected"?t("connected"):room.status==="connecting"?t("connecting"):t("roomDefault")}</b><span>{room.status==="connected"?`${room.peerCount} ${t("participants")} · ${room.remoteSpeaking?t("peerTalking"):t("yourTurn")} · ${t("roomCode")} ${room.code}`:t("roomIntro")}</span></div><button type="button" className="room-modal-close" onClick={()=>setRoomOpen(false)} aria-label={t("closeRoom")}>×</button></div><div className="room-modal-actions">{room.status==="connected"?<button className="room-leave" onClick={()=>void room.leave()}>{t("leaveRoom")}</button>:<button className="room-create" disabled={room.status==="connecting"} onClick={room.createRoom}>＋ {t("createCode")}</button>}</div>{room.status!=="connected"&&<div className="room-join"><input aria-label={t("roomCode")} maxLength={4} inputMode="numeric" pattern="[0-9]{4}" value={room.joinCode} onChange={e=>room.setJoinCode(e.target.value.replace(/\D/g,"").slice(0,4))} placeholder={t("roomCode")}/><button disabled={room.status==="connecting"||room.joinCode.length!==4} onClick={()=>room.joinRoom()}>{t("join")}</button></div>}{room.status==="connected"&&<><div className="room-code"><span>{t("shareCode")}</span><strong>{room.code}</strong><button onClick={()=>void navigator.clipboard.writeText(room.code)}>{t("copy")}</button></div><RoomQr code={room.code} onScan={code=>room.joinRoom(code)} locale={sourceLanguage} translate={t} /></>}{room.status!=="connected"&&<RoomQr onScan={code=>{room.setJoinCode(code);room.joinRoom(code)}} locale={sourceLanguage} translate={t} /> }{localizedRoomError&&<p className="room-error">{localizedRoomError}</p>}</section></div></div>}
