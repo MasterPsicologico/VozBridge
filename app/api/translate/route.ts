@@ -146,7 +146,7 @@ function applyContextPhrases(translation: string, text: string, source: string, 
       result = result.replace(/entretien(?: professionnel)?/ig, "entretien d'embauche");
     }
     if (context === "professional" && /usted|señor|señora/i.test(text)) {
-      result = result.replace(/\\btu\\b/ig, "vous").replace(/\\bton\\b/ig, "votre");
+      result = result.replace(/\btu\b/ig, "vous").replace(/\bton\b/ig, "votre");
     }
     return result;
   }
