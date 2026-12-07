@@ -56,7 +56,7 @@ export default function Home(){
  const rec=useRef<Rec|null>(null),active=useRef(false),resumeAfterRemote=useRef(false),finalizing=useRef(false),source=useRef(""),interim=useRef(""),timer=useRef<any>(null),translationTimer=useRef<any>(null),req=useRef<AbortController|null>(null),seq=useRef(0),voices=useRef<SpeechSynthesisVoice[]>([]),lastTranslation=useRef<{text:string;translation:string}|null>(null),inFlight=useRef<{text:string;promise:Promise<string>}|null>(null),translationCache=useRef(new Map<string,string>()),speechSeq=useRef(0),lastPartialText=useRef(""),lastPartialAt=useRef(0),partialRequestedWords=useRef(0);
  const [latency,setLatency]=useState<number|null>(null),[requestCount,setRequestCount]=useState(0),[sharedMessages,setSharedMessages]=useState<SharedTranslation[]>([]),[incomingPreview,setIncomingPreview]=useState(""),[roomOpen,setRoomOpen]=useState(false),[localizedUi,setLocalizedUi]=useState<Partial<Record<UiKey,string>>>({});
  const [localizedUiLocale,setLocalizedUiLocale]=useState("es-US"),[localeLoadError,setLocaleLoadError]=useState(false),[localeRetry,setLocaleRetry]=useState(0);
- const [user,setUser]=useState<User|null>(null),[displayName,setDisplayName]=useState("Usuario"),[authReady,setAuthReady]=useState(false),[authError,setAuthError]=useState(""),[conversationId,setConversationId]=useState("");
+ const [user,setUser]=useState<User|null>(null),[displayName,setDisplayName]=useState("Usuario"),[authError,setAuthError]=useState(""),[conversationId,setConversationId]=useState("");
  const persistMessageRef=useRef<(message:SharedTranslation)=>void>(()=>{});
  const localizedCache=useRef(new Map<string,Partial<Record<UiKey,string>>>());
  useEffect(()=>{
@@ -93,7 +93,7 @@ export default function Home(){
     if(!cancelled)setConversationId(activeId);
    }catch(e){
     if(!cancelled)setAuthError(e instanceof Error?e.message:"No se pudo iniciar el perfil.");
-   }finally{if(!cancelled)setAuthReady(true)}
+   }finally{}
   };
   void initialize();
   const clientUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
