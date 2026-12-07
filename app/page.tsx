@@ -62,7 +62,7 @@ export default function Home(){
  useEffect(()=>{const code=new URLSearchParams(window.location.search).get("room");if(!autoJoinHandled.current&&code&&/^\d{4}$/.test(code)){autoJoinHandled.current=true;room.setJoinCode(code);room.joinRoom(code)}},[room.joinRoom,room.setJoinCode]);
  useEffect(()=>{
   if(sourceLanguage==="es-US"||sourceLanguage==="es-ES"){setLocalizedUi({});setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);return;}
-  const storageKey="vozbridge-ui-package-v3:"+sourceLanguage;
+  const storageKey="vozbridge-ui-package-v4:"+sourceLanguage;
   const cached=localizedCache.current.get(sourceLanguage);
   if(cached){setLocalizedUi(cached);setLocalizedUiLocale(sourceLanguage);setLocaleLoadError(false);return;}
   try{
