@@ -8,6 +8,13 @@ export const runtime = "nodejs";
 const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
 
+const SUPPORTED_LANGUAGES = new Set([
+  "en", "cs", "da", "de", "el", "es-US", "es-ES", "fi", "fr",
+  "hu", "it", "lt", "lv", "nl", "no", "pl", "pt-PT", "pt-BR",
+  "ro", "ru", "sk", "sv", "zh-CN", "zh-TW", "ja", "hi", "ko",
+  "et", "sl", "bg", "uk", "hr", "ar", "vi", "tr", "id", "th"
+]);
+
 let client: any;
 
 function getClient() {
@@ -45,8 +52,8 @@ function splitText(text: string, maxLength = 480) {
 
 function translate(
   texts: string[],
-  source: "es" | "fr",
-  target: "es" | "fr",
+  source: string,
+  target: string,
   key: string,
   signal?: AbortSignal
 ) {
@@ -60,8 +67,8 @@ function translate(
     metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
     metadata.add("authorization", "Bearer " + key);
 
-    const sourceLanguage = source === "es" ? "es-US" : "fr";
-    const targetLanguage = target === "fr" ? "fr" : "es-US";
+    const sourceLanguage = source === "es-ES" ? "es-US" : source;
+    const targetLanguage = target === "es-ES" ? "es-US" : target;
     let settled = false;
     let call: grpc.ClientUnaryCall | undefined;
 
