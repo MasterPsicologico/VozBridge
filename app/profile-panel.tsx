@@ -18,7 +18,6 @@ export function ProfilePanel({ user, displayName, onDisplayNameChange, }: {
   user: User | null;
   displayName: string;
   onDisplayNameChange: (value:string)=>void;
-  locale?: string;
 }) {
   const [open,setOpen]=useState(false);
   const [name,setName]=useState(displayName);
