@@ -100,3 +100,12 @@
 .locale-package-spinner{width:20px;height:20px;border:2px solid #52657b;border-top-color:#73e0c0;border-radius:50%;animation:locale-package-spin .8s linear infinite}
 .locale-package-retry{width:34px;height:34px;border:1px solid #46617c;border-radius:9px;background:#1b2d45;color:#f2f5fa;font-size:22px;cursor:pointer}
 @keyframes locale-package-spin{to{transform:rotate(360deg)}}
+
+/* Conversation history: readable bilingual subtitle timeline */
+.history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.history-heading>span{font:10px 'DM Mono',monospace;color:#8291a7}
+.shared-history article{position:relative}
+.history-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.history-actions button{border:1px solid #3b5068;border-radius:8px;padding:8px 10px;background:#17283d;color:#c5f6e7;font:11px 'DM Sans',sans-serif;cursor:pointer}
+.history-actions button:hover{border-color:var(--mint);background:#1b3444}
+@media(max-width:500px){.history-actions button{flex:1 1 auto}}
