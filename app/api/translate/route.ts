@@ -118,9 +118,56 @@ function translate(
   });
 }
 
+
+type TranslationContext = "general" | "work" | "travel" | "everyday" | "interview" | "professional";
+
+function applyContextPhrases(translation: string, text: string, source: string, target: string, context: TranslationContext) {
+  const normalized = text.trim().toLocaleLowerCase();
+  const spanishToFrench = source.startsWith("es") && target === "fr";
+  const frenchToSpanish = source === "fr" && target.startsWith("es");
+  if (spanishToFrench) {
+    const exact: Record<string, Partial<Record<TranslationContext, string>>> = {
+      "¿dónde está el baño?": { travel: "Où sont les toilettes ?" },
+      "donde esta el baño": { travel: "Où sont les toilettes ?" },
+      "¿cómo estás?": { everyday: "Comment ça va ?", professional: "Comment allez-vous ?" },
+      "como estas": { everyday: "Comment ça va ?", professional: "Comment allez-vous ?" },
+      "¿cómo está usted?": { professional: "Comment allez-vous ?" },
+      "como esta usted": { professional: "Comment allez-vous ?" },
+      "entrevista de trabajo": { interview: "entretien d'embauche" },
+      "hoja de vida": { work: "CV" },
+    };
+    const exactMatch = exact[normalized]?.[context];
+    if (exactMatch) return exactMatch;
+    let result = translation;
+    if (context === "work" && /hoja de vida|curr[ií]culum/i.test(text)) {
+      result = result.replace(/curriculum vitae/ig, "CV");
+    }
+    if (context === "interview" && /entrevista de trabajo/i.test(text)) {
+      result = result.replace(/entretien(?: professionnel)?/ig, "entretien d'embauche");
+    }
+    if (context === "professional" && /usted|señor|señora/i.test(text)) {
+      result = result.replace(/\\btu\\b/ig, "vous").replace(/\\bton\\b/ig, "votre");
+    }
+    return result;
+  }
+  if (frenchToSpanish) {
+    const exact: Record<string, Partial<Record<TranslationContext, string>>> = {
+      "où sont les toilettes ?": { travel: "¿Dónde están los baños?" },
+      "comment ça va ?": { everyday: "¿Cómo estás?" },
+      "comment allez-vous ?": { professional: "¿Cómo está usted?" },
+      "entretien d'embauche": { interview: "entrevista de trabajo" },
+      "cv": { work: "hoja de vida" },
+    };
+    return exact[normalized]?.[context] || translation;
+  }
+  return translation;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const { text, source, target } = await req.json();
+    const { text, source, target, context: requestedContext = "general" } = await req.json();
+    const allowedContexts = new Set(["general", "work", "travel", "everyday", "interview", "professional"]);
+    const context: TranslationContext = allowedContexts.has(requestedContext) ? requestedContext : "general";
 
     if (typeof text !== "string" || !text.trim() || text.length > 5000) {
       return NextResponse.json(
@@ -141,12 +188,14 @@ export async function POST(req: NextRequest) {
     }
 
     const chunks = splitText(text);
-    const translation = await translate(chunks, source, target, key, req.signal);
+    const rawTranslation = await translate(chunks, source, target, key, req.signal);
+    const translation = applyContextPhrases(rawTranslation, text, source, target, context);
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
       translation,
       model: NVIDIA_RIVA_MODEL,
       provider: "NVIDIA Riva Translate 1.6B",
+      context,
     });
   } catch (error) {
     if (req.signal.aborted || (error instanceof Error && error.message === "ABORTED")) {
