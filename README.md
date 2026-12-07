@@ -64,12 +64,12 @@ La futura integración de streaming real necesitará un servicio de voz que acep
 
 ## Sala compartida en tiempo real
 
-La sala compartida permite que dos personas entren con un código de 10 caracteres y reciban las traducciones del otro participante por Supabase Realtime (Broadcast por WebSocket). Cada navegador conserva el reconocimiento, la traducción NVIDIA Riva y la síntesis de voz locales. Se envían únicamente texto y metadatos de idioma; no se transmite el audio del micrófono.
+La sala compartida permite que dos personas entren con un código de 4 dígitos o escaneen un código QR y reciban las traducciones del otro participante por Supabase Realtime (Broadcast por WebSocket). Cada navegador conserva el reconocimiento, la traducción NVIDIA Riva y la síntesis de voz locales. Se envían únicamente texto y metadatos de idioma; no se transmite el audio del micrófono.
 
 ### Configuración necesaria
 
 1. Crea un proyecto Supabase y copia el Project URL y la Publishable key desde el panel del proyecto.
-2. En Supabase → Realtime → Settings, permite canales públicos (Allow public access). La sala usa un código aleatorio de 10 caracteres como credencial de acceso temporal; quien tenga el código puede entrar mientras la sala esté activa.
+2. En Supabase → Realtime → Settings, permite canales públicos (Allow public access). La sala usa un código aleatorio de 4 dígitos y un QR que abre la misma sala. El escáner integrado requiere permiso de cámara y HTTPS. Un código de 4 dígitos tiene solo 10.000 combinaciones: sirve para conversaciones casuales, no para información confidencial; comparte el QR/código solo con la persona prevista.
 3. En Vercel → Project → Settings → Environment Variables, añade:
    - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase.
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: clave publicable del proyecto.
@@ -79,7 +79,7 @@ No introduzcas nunca una Supabase secret/service-role key en variables `NEXT_PUB
 
 ### Comportamiento
 
-- El anfitrión genera un código y el invitado lo introduce en la misma web.
+- El anfitrión genera un código de 4 dígitos y un QR. El invitado puede introducir el código, escanearlo desde VozBridge o abrir el enlace QR con la cámara del teléfono; la sala se identifica automáticamente.
 - Los textos traducidos parciales se comparten para mostrar avances; el audio solo se reproduce al recibir una intervención final.
 - Cada usuario mantiene su propio sentido de traducción (español → francés o francés → español).
 - La voz remota usa el idioma destino del mensaje y pausa el micrófono local durante la reproducción para evitar realimentación.
