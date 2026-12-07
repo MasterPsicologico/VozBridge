@@ -15,6 +15,7 @@ export type SharedTranslation = {
 };
 
 type Presence = { peerId: string; label: string; role: "host" | "guest" };
+type TurnState = { senderId: string; active: boolean; sentAt: number };
 
 function makeCode() {
   const bytes = new Uint8Array(4);
@@ -22,17 +23,20 @@ function makeCode() {
   return Array.from(bytes, (b) => String(b % 10)).join("");
 }
 
-export function useSharedRoom(onTranslation: (message: SharedTranslation) => void) {
+export function useSharedRoom(onTranslation: (message: SharedTranslation) => void, onTurnState: (active: boolean) => void) {
   const [code, setCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [status, setStatus] = useState<"off" | "connecting" | "connected" | "error">("off");
   const [peerCount, setPeerCount] = useState(0);
   const [roomError, setRoomError] = useState("");
+  const [remoteSpeaking, setRemoteSpeaking] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const clientRef = useRef<SupabaseClient | null>(null);
   const peerId = useRef("");
   const onTranslationRef = useRef(onTranslation);
+  const onTurnStateRef = useRef(onTurnState);
   useEffect(() => { onTranslationRef.current = onTranslation; }, [onTranslation]);
+  useEffect(() => { onTurnStateRef.current = onTurnState; }, [onTurnState]);
 
   const leave = useCallback(async () => {
     const channel = channelRef.current;
@@ -40,6 +44,7 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
     if (channel && clientRef.current) await clientRef.current.removeChannel(channel);
     setStatus("off");
     setPeerCount(0);
+    setRemoteSpeaking(false);
     setCode("");
   }, []);
 
@@ -76,6 +81,15 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
             onTranslationRef.current(message);
           }
         })
+        .on("broadcast", { event: "turn" }, ({ payload }) => {
+          const turn = payload as TurnState;
+          if (!turn || turn.senderId === peerId.current) return;
+          const hasPriority = turn.senderId.localeCompare(peerId.current) < 0;
+          if (hasPriority) {
+            setRemoteSpeaking(turn.active);
+            onTurnStateRef.current(turn.active);
+          }
+        })
         .on("presence", { event: "sync" }, () => {
           setPeerCount(Object.keys(channel.presenceState()).length);
         });
@@ -96,6 +110,7 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
       await channel.track(presence);
       setCode(normalized);
       setJoinCode(normalized);
+      setRemoteSpeaking(false);
       setStatus("connected");
     } catch (error) {
       if (channelRef.current && clientRef.current) {
@@ -126,10 +141,17 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
     });
   }, [status]);
 
+  const sendTurnState = useCallback((active: boolean) => {
+    const channel = channelRef.current;
+    if (!channel || status !== "connected" || !peerId.current) return;
+    void channel.send({ type: "broadcast", event: "turn", payload: { senderId: peerId.current, active, sentAt: Date.now() } });
+    if (!active) setRemoteSpeaking(false);
+  }, [status]);
+
   useEffect(() => () => {
     const channel = channelRef.current;
     if (channel && clientRef.current) void clientRef.current.removeChannel(channel);
   }, []);
 
-  return { code, joinCode, setJoinCode, status, peerCount, roomError, createRoom, joinRoom, leave, sendTranslation };
+  return { code, joinCode, setJoinCode, status, peerCount, roomError, remoteSpeaking, createRoom, joinRoom, leave, sendTranslation, sendTurnState };
 }
