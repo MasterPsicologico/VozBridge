@@ -18,9 +18,9 @@ type Presence = { peerId: string; label: string; role: "host" | "guest" };
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function makeCode() {
-  const bytes = new Uint8Array(10);
+  const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  return Array.from(bytes, (b) => String(b % 10)).join("");
 }
 
 export function useSharedRoom(onTranslation: (message: SharedTranslation) => void) {
@@ -45,9 +45,9 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
   }, []);
 
   const connect = useCallback(async (requestedCode: string, role: "host" | "guest") => {
-    const normalized = requestedCode.toUpperCase().replace(/[^A-Z2-9]/g, "");
-    if (normalized.length !== 10) {
-      setRoomError("El código debe tener 10 caracteres.");
+    const normalized = requestedCode.replace(/\\D/g, "").slice(0, 4);
+    if (!/^\\d{4}$/.test(normalized)) {
+      setRoomError("El código debe tener exactamente 4 dígitos.");
       return;
     }
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -113,8 +113,8 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
     void connect(newCode, "host");
   }, [connect]);
 
-  const joinRoom = useCallback(() => {
-    void connect(joinCode, "guest");
+  const joinRoom = useCallback((codeOverride?: string) => {
+    void connect(codeOverride ?? joinCode, "guest");
   }, [connect, joinCode]);
 
   const sendTranslation = useCallback((message: Omit<SharedTranslation, "senderId" | "sentAt">) => {
