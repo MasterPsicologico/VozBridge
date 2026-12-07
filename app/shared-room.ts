@@ -16,7 +16,6 @@ export type SharedTranslation = {
 
 type Presence = { peerId: string; label: string; role: "host" | "guest" };
 
-const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function makeCode() {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
@@ -45,8 +44,8 @@ export function useSharedRoom(onTranslation: (message: SharedTranslation) => voi
   }, []);
 
   const connect = useCallback(async (requestedCode: string, role: "host" | "guest") => {
-    const normalized = requestedCode.replace(/\\D/g, "").slice(0, 4);
-    if (!/^\\d{4}$/.test(normalized)) {
+    const normalized = requestedCode.replace(/\D/g, "").slice(0, 4);
+    if (!/^\d{4}$/.test(normalized)) {
       setRoomError("El código debe tener exactamente 4 dígitos.");
       return;
     }
