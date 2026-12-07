@@ -43,16 +43,41 @@ function splitText(text: string, maxLength = 480) {
   return chunks;
 }
 
-function translate(texts: string[], source: "es" | "fr", target: "es" | "fr", key: string) {
+function translate(
+  texts: string[],
+  source: "es" | "fr",
+  target: "es" | "fr",
+  key: string,
+  signal?: AbortSignal
+) {
   return new Promise<string>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("ABORTED"));
+      return;
+    }
+
     const metadata = new grpc.Metadata();
     metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
     metadata.add("authorization", "Bearer " + key);
 
     const sourceLanguage = source === "es" ? "es-US" : "fr";
     const targetLanguage = target === "fr" ? "fr" : "es-US";
+    let settled = false;
+    let call: grpc.ClientUnaryCall;
 
-    getClient().TranslateText(
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback();
+    };
+    const onAbort = () => {
+      call?.cancel();
+      finish(() => reject(new Error("ABORTED")));
+    };
+
+    call = getClient().TranslateText(
       {
         texts,
         model: NVIDIA_RIVA_MODEL,
@@ -62,19 +87,27 @@ function translate(texts: string[], source: "es" | "fr", target: "es" | "fr", ke
       metadata,
       { deadline: new Date(Date.now() + 12000) },
       (error: grpc.ServiceError | null, response: any) => {
+        if (settled) return;
         if (error) {
+          if (error.code === grpc.status.CANCELLED || signal?.aborted) {
+            finish(() => reject(new Error("ABORTED")));
+            return;
+          }
           console.error("NVIDIA Riva gRPC error:", error.code, error.details);
-          reject(new Error("NVIDIA Riva: " + (error.details || error.message)));
+          finish(() => reject(new Error("NVIDIA Riva: " + (error.details || error.message))));
           return;
         }
         const results = response?.translations?.map((item: any) => item?.text?.trim()).filter(Boolean);
         if (!results?.length) {
-          reject(new Error("NVIDIA Riva no devolvió una traducción."));
+          finish(() => reject(new Error("NVIDIA Riva no devolvió una traducción.")));
           return;
         }
-        resolve(results.join(" "));
+        finish(() => resolve(results.join(" ")));
       }
     );
+
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
   });
 }
 
@@ -101,13 +134,17 @@ export async function POST(req: NextRequest) {
     }
 
     const chunks = splitText(text);
-    const translation = await translate(chunks, source, target, key);
+    const translation = await translate(chunks, source, target, key, req.signal);
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
       translation,
       model: NVIDIA_RIVA_MODEL,
       provider: "NVIDIA Riva Translate 1.6B",
     });
   } catch (error) {
+    if (req.signal.aborted || (error instanceof Error && error.message === "ABORTED")) {
+      return new Response(null, { status: 499 });
+    }
     const message = error instanceof Error ? error.message : "No se pudo completar la traducción.";
     console.error("Translation route error:", message);
     return NextResponse.json({ error: message }, { status: 502 });
