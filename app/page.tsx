@@ -11,7 +11,7 @@ import type {User} from "@supabase/supabase-js";
 
 type Language={code:string;label:string;flag:string;recognition:string;tts:string};
 const LANGUAGES:Language[]=[
-{code:"es-US",label:"Español (Latinoamérica)",flag:"🇨🇴",recognition:"es-US",tts:"es-ES"},
+{code:"es-US",label:"Español (Latinoamérica)",flag:"🇨🇴",recognition:"es-US",tts:"es-US"},
 {code:"es-ES",label:"Español (España)",flag:"🇪🇸",recognition:"es-ES",tts:"es-ES"},
 {code:"fr",label:"Français",flag:"🇫🇷",recognition:"fr-FR",tts:"fr-FR"},
 {code:"en",label:"English",flag:"🇬🇧",recognition:"en-US",tts:"en-US"},
