@@ -204,3 +204,11 @@
 .typed-entry-footer>button{border:0;border-radius:8px;padding:12px 16px;background:var(--mint);color:#10201f;font:700 12px Manrope,sans-serif;cursor:pointer}
 .typed-entry-footer>button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:500px){.typed-entry{margin:0 12px 14px;padding:14px}.typed-entry textarea{min-height:120px;font-size:16px}.typed-entry-footer{align-items:stretch;flex-direction:column}.typed-entry-footer>button{width:100%;min-height:46px}}
+
+
+/* Editable source text stays inside the original transcript panel */
+.live-subtitles .source-editor{display:block;width:100%;min-height:92px;margin:17px 0 12px;padding:0;border:0;outline:0;resize:vertical;background:transparent;color:#f2f6fb;font:500 clamp(17px,2.1vw,22px)/1.55 Manrope,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.live-subtitles .source-editor::placeholder{color:#75869d;font-size:14px;font-weight:400}
+.live-subtitles .source-editor:focus{outline:none}
+.live-subtitles .source-editor:disabled{opacity:.72}
+@media(max-width:700px){.live-subtitles .source-editor{min-height:56px;margin:12px 0;font-size:18px;line-height:1.5}}
