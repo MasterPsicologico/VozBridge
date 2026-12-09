@@ -89,9 +89,9 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
   }, [storageKey]);
 
   useEffect(() => {
-    if (!storageKey || !lesson) return;
+    if (!storageKey || readyKey !== storageKey || !lesson) return;
     try { localStorage.setItem(storageKey, JSON.stringify({ lesson, answers, results, savedAt })); } catch {}
-  }, [storageKey, lesson, answers, results, savedAt]);
+  }, [storageKey, readyKey, lesson, answers, results, savedAt]);
 
   const generateLesson = useCallback(async () => {
     setBusy(true); setError(""); setMicStatus("");
@@ -111,8 +111,30 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "No se pudo crear la lección.");
-      const next = data.result as Lesson;
-      if (!next?.title || !next?.grammar?.explanation_es || !Array.isArray(next.examples) || !Array.isArray(next.exercises)) {
+      const raw = data.result as Partial<Lesson>;
+      if (!raw?.title || !raw.grammar?.explanation_es || !Array.isArray(raw.examples) || raw.examples.length < 2 || !Array.isArray(raw.exercises) || raw.exercises.length < 3) {
+        throw new Error("La lección llegó incompleta. Inténtalo nuevamente.");
+      }
+      const next: Lesson = {
+        title: raw.title,
+        level: raw.level || "Adaptativo",
+        objective: raw.objective || "Practicar una estructura útil del idioma.",
+        grammar: { name: raw.grammar.name || "Estructura gramatical", explanation_es: raw.grammar.explanation_es, pattern: raw.grammar.pattern || "", note: raw.grammar.note || "" },
+        examples: raw.examples.slice(0, 2).map(example => ({
+          target: example.target || "", pronunciation_es: example.pronunciation_es || "", meaning_es: example.meaning_es || "",
+        })).filter(example => example.target && example.meaning_es),
+        exercises: raw.exercises.slice(0, 3).map((exercise, index) => ({
+          id: exercise.id || "e" + (index + 1),
+          kind: exercise.kind === "choice" && Array.isArray(exercise.options) && exercise.options.length >= 2 ? "choice" as const : "free" as const,
+          question: exercise.question || "Escribe una frase natural en el idioma destino.",
+          options: Array.isArray(exercise.options) ? exercise.options.filter(option => typeof option === "string").slice(0, 4) : [],
+          expected: exercise.expected || "",
+          hint: exercise.hint || "Piensa en el contexto y en la estructura de la lección.",
+          explanation_es: exercise.explanation_es || "",
+        })),
+        tip: raw.tip || "Recuerda la estructura y crea una frase propia con ella.",
+      };
+      if (next.examples.length < 2 || next.exercises.some(exercise => !exercise.expected)) {
         throw new Error("La lección llegó incompleta. Inténtalo nuevamente.");
       }
       setLesson(next); setAnswers({}); setResults({}); setHintOpen({});
