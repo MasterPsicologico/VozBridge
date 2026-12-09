@@ -34,8 +34,8 @@ export function ProfilePanel({ user, displayName, onDisplayNameChange, }: {
     setLoading(true);setError("");
     const client=getSupabaseBrowserClient();
     void Promise.all([
-      client.from("conversations").select("id,title,conversation_type,started_at,messages(id,original_text,translated_text,source_language,target_language,created_at)").order("started_at",{ascending:false}).limit(30),
-      client.from("learning_items").select("id,original_text,translated_text,source_language,target_language,review_state,created_at").order("created_at",{ascending:false}).limit(100)
+      client.from("conversations").select("id,title,conversation_type,started_at,messages(id,original_text,translated_text,source_language,target_language,created_at)").eq("owner_id",user.id).order("started_at",{ascending:false}).limit(30),
+      client.from("learning_items").select("id,original_text,translated_text,source_language,target_language,review_state,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(100)
     ]).then(([history,items])=>{
       if(cancelled)return;
       if(history.error||items.error){setError(history.error?.message||items.error?.message||"No se pudo cargar el perfil.");return;}
