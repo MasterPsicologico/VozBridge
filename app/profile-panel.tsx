@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "../lib/supabase-browser";
+import { LearningTutor } from "./learning-tutor";
 
 type ConversationRow = {
   id: string;
@@ -14,10 +15,12 @@ type ConversationRow = {
 
 type LearningRow = { id:string; original_text:string; translated_text:string; source_language:string; target_language:string; review_state:string; created_at:string };
 
-export function ProfilePanel({ user, displayName, onDisplayNameChange, }: {
+export function ProfilePanel({ user, displayName, onDisplayNameChange, sourceLanguage, targetLanguage, }: {
   user: User | null;
   displayName: string;
   onDisplayNameChange: (value:string)=>void;
+  sourceLanguage: string;
+  targetLanguage: string;
 }) {
   const [open,setOpen]=useState(false);
   const [name,setName]=useState(displayName);
@@ -66,7 +69,7 @@ export function ProfilePanel({ user, displayName, onDisplayNameChange, }: {
         <label className="profile-name">Nombre visible<input value={name} maxLength={40} onChange={e=>setName(e.target.value)} placeholder="Tu nombre"/></label>
         <button className="profile-save" onClick={()=>void saveName()}>Guardar nombre</button>
         <nav className="profile-tabs"><button className={tab==="history"?"active":""} onClick={()=>setTab("history")}>Conversaciones</button><button className={tab==="learning"?"active":""} onClick={()=>setTab("learning")}>Aprendizaje</button></nav>
-        {loading?<p className="profile-empty">Cargando tus datos…</p>:error?<p className="profile-error">{error}</p>:tab==="history"?<div className="profile-list">{conversations.length===0?<p className="profile-empty">Todavía no tienes conversaciones guardadas.</p>:conversations.map(c=><article className="profile-entry" key={c.id}><div className="profile-entry-top"><strong>{c.title||"Conversación"}</strong><small>{new Date(c.started_at).toLocaleDateString()}</small></div><small>{c.conversation_type==="shared"?"Conversación compartida":"Conversación personal"} · {c.messages?.length||0} mensajes</small>{(c.messages||[]).slice(-3).map(m=><div className="profile-message" key={m.id}><p>{m.original_text}</p><b>{m.translated_text}</b><small>{languageName(m.source_language)} → {languageName(m.target_language)}</small></div>)}</article>)}</div>:<div className="profile-list">{learning.length===0?<p className="profile-empty">Tus frases traducidas aparecerán aquí automáticamente.</p>:learning.map(item=><article className="profile-entry" key={item.id}><p>{item.original_text}</p><b>{item.translated_text}</b><small>{languageName(item.source_language)} → {languageName(item.target_language)} · {item.review_state==="known"?"Aprendida":item.review_state==="learning"?"En aprendizaje":"Nueva"}</small></article>)}</div>}
+        {loading?<p className="profile-empty">Cargando tus datos…</p>:error?<p className="profile-error">{error}</p>:tab==="history"?<div className="profile-list">{conversations.length===0?<p className="profile-empty">Todavía no tienes conversaciones guardadas.</p>:conversations.map(c=><article className="profile-entry" key={c.id}><div className="profile-entry-top"><strong>{c.title||"Conversación"}</strong><small>{new Date(c.started_at).toLocaleDateString()}</small></div><small>{c.conversation_type==="shared"?"Conversación compartida":"Conversación personal"} · {c.messages?.length||0} mensajes</small>{(c.messages||[]).slice(-3).map(m=><div className="profile-message" key={m.id}><p>{m.original_text}</p><b>{m.translated_text}</b><small>{languageName(m.source_language)} → {languageName(m.target_language)}</small></div>)}</article>)}</div>:<LearningTutor userId={user?.id||null} sourceLanguage={sourceLanguage} targetLanguage={targetLanguage} items={learning}/><div className="profile-list">{learning.length===0?<p className="profile-empty">Tus frases traducidas aparecerán aquí automáticamente.</p>:learning.map(item=><article className="profile-entry" key={item.id}><p>{item.original_text}</p><b>{item.translated_text}</b><small>{languageName(item.source_language)} → {languageName(item.target_language)} · {item.review_state==="known"?"Aprendida":item.review_state==="learning"?"En aprendizaje":"Nueva"}</small></article>)}</div>}
         <footer className="profile-foot">ID de perfil: {user?.id.slice(0,8)||"—"}…</footer>
       </section>
     </div>}
