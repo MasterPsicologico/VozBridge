@@ -12,6 +12,12 @@ import {
 type BrowserVoice = { name: string; lang: string };
 type NeuralVoice = { name: string; languageCodes: string[]; ssmlGender: string };
 
+async function voiceAuthHeaders() {
+  const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
+  if (!session?.access_token) throw new Error("No hay una sesión activa de VozBridge.");
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+
 export function VoiceSettings({
   languageCode,
   ttsLocale,
@@ -69,7 +75,7 @@ export function VoiceSettings({
     };
     void load();
     return () => { cancelled = true; };
-  }, [userId, onLocalVoiceChange]);
+  }, [userId, languageCode, onLocalVoiceChange]);
 
   useEffect(() => {
     if (!loaded || !userId) return;
@@ -99,7 +105,7 @@ export function VoiceSettings({
     setNeuralVoices([]);
     setCatalogError("");
     setCatalogLoading(true);
-    void fetch(`/api/tts/voices?languageCode=${encodeURIComponent(ttsLocale)}`, { cache: "no-store" })
+    void voiceAuthHeaders().then(headers => fetch(`/api/tts/voices?languageCode=${encodeURIComponent(ttsLocale)}`, { cache: "no-store", headers }))
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "No se pudo cargar el catálogo neuronal.");
@@ -137,7 +143,7 @@ export function VoiceSettings({
     try {
       const response = await fetch("/api/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...await voiceAuthHeaders() },
         body: JSON.stringify({
           text: languageCode === "fr" ? "Bonjour. Comment allez-vous aujourd'hui ?" : "Hola. ¿Cómo estás hoy?",
           languageCode: ttsLocale,
