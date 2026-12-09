@@ -186,7 +186,8 @@ export default function Home(){
  },[user,conversationId]);
  const localizedRoomError=room.roomError?(room.roomError.includes("Supabase")?t("supabaseSetupError"):room.roomError.includes("4 dígitos")?t("invalidRoomCode"):room.roomError.includes("conectar a la sala")?t("roomConnectError"):room.roomError):"";
  const from=sourceLanguage,to=targetLanguage,sourceLang=language(sourceLanguage).recognition,targetLang=language(targetLanguage).tts;
- const [browserVoiceList,setBrowserVoiceList]=useState<SpeechSynthesisVoice[]>([]);\n useEffect(()=>{const load=()=>{const available=window.speechSynthesis?.getVoices()||[];voices.current=available;setBrowserVoiceList(available)};load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
+ const [browserVoiceList,setBrowserVoiceList]=useState<SpeechSynthesisVoice[]>([]);
+ useEffect(()=>{const load=()=>{const available=window.speechSynthesis?.getVoices()||[];voices.current=available;setBrowserVoiceList(available)};load();window.speechSynthesis?.addEventListener("voiceschanged",load);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",load)},[]);
  const translate=useCallback((text:string):Promise<string>=>{
   const normalized=text.trim().replace(/\\s+/g," ").toLocaleLowerCase();
   if(!normalized)return Promise.resolve("");
