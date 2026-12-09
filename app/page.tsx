@@ -85,9 +85,10 @@ export default function Home(){
      if(existing.error||!existing.data)activeId="";
     }
     if(!activeId){
-     const created=await client.from("conversations").insert({owner_id:currentUser.id,conversation_type:"private",title:"Conversación "+new Date().toLocaleDateString(),source_language:sourceLanguage,target_language:targetLanguage}).select("id").single();
-     if(created.error)throw created.error;
-     activeId=created.data.id;
+     const created=await client.rpc("create_my_conversation",{p_title:"Conversación "+new Date().toLocaleDateString(),p_conversation_type:"private",p_source_language:sourceLanguage,p_target_language:targetLanguage});
+     if(created.error)throw new Error("No se pudo crear la conversación del perfil: "+created.error.message);
+     if(typeof created.data!=="string"||!created.data)throw new Error("Supabase no devolvió el identificador de la conversación.");
+     activeId=created.data;
      try{localStorage.setItem(storageKey,activeId)}catch{}
     }
     if(!cancelled)setConversationId(activeId);
