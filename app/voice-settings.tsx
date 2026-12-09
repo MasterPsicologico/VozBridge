@@ -11,12 +11,6 @@ import {
 
 type BrowserVoice = { name: string; lang: string };
 type NeuralVoice = { name: string; languageCodes: string[]; ssmlGender: string };
-function voiceTier(name: string) {
-  if (name.includes("Chirp3-HD")) return "Chirp 3 HD";
-  if (name.includes("Neural2")) return "Neural2";
-  if (name.includes("Wavenet")) return "WaveNet";
-  return "Standard";
-}
 
 async function voiceAuthHeaders() {
   const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
@@ -111,11 +105,11 @@ export function VoiceSettings({
     setNeuralVoices([]);
     setCatalogError("");
     setCatalogLoading(true);
-    void voiceAuthHeaders().then(headers => fetch(`/api/tts/voices?languageCode=${encodeURIComponent(ttsLocale)}`, { cache: "no-store", headers }))
+    void voiceAuthHeaders().then(headers => fetch(`/api/tts?languageCode=${encodeURIComponent(ttsLocale)}`, { cache: "no-store", headers }))
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "No se pudo cargar el catálogo neuronal.");
-        return (data.voices as NeuralVoice[]).filter(voice => /Chirp3-HD|Neural2|Wavenet/i.test(voice.name));
+        return Array.isArray(data.voices) ? data.voices as NeuralVoice[] : [];
       })
       .then(voices => {
         if (!cancelled) setNeuralVoices(Array.isArray(voices) ? voices : []);
@@ -159,7 +153,7 @@ export function VoiceSettings({
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "No se pudo generar la muestra.");
-      const audio = new Audio(`data:audio/mp3;base64,${data.audioContent}`);
+      const audio = new Audio(`data:audio/wav;base64,${data.audioContent}`);
       await audio.play();
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : "No se pudo reproducir la muestra.");
@@ -199,17 +193,17 @@ export function VoiceSettings({
       </label>
       {current.engine === "neural" && (
         <div className="neural-voice-picker">
-          <label>Catálogo neuronal de Google
+          <label>Catálogo neuronal NVIDIA Magpie
             <select value={current.neuralVoiceName} onChange={event => updatePreference({ neuralVoiceName: event.target.value })} disabled={catalogLoading || neuralVoices.length === 0}>
               <option value="">{catalogLoading ? "Cargando voces…" : "Selecciona una voz neuronal"}</option>
-              {neuralVoices.map(voice => <option key={voice.name} value={voice.name}>{voice.name} · {voiceTier(voice.name)} · {voice.ssmlGender.toLowerCase()}</option>)}
+              {neuralVoices.map(voice => <option key={voice.name} value={voice.name}>{voice.name.replace("Magpie-Multilingual.", "")} · Magpie</option>)}
             </select>
           </label>
           <button type="button" className="voice-preview" disabled={!current.neuralVoiceName || previewing} onClick={() => void previewNeural()}>
             {previewing ? "Generando muestra…" : "▶ Escuchar muestra neuronal"}
           </button>
           {catalogError && <p className="voice-settings-error">{catalogError}</p>}
-          {!catalogLoading && !catalogError && neuralVoices.length === 0 && <p className="voice-settings-hint">No hay voces publicadas para este idioma en el catálogo del proveedor.</p>}
+          {!catalogLoading && !catalogError && neuralVoices.length === 0 && <p className="voice-settings-hint">NVIDIA no publica voces para este idioma en Magpie TTS.</p>}
         </div>
       )}
       {current.engine === "local" && <button type="button" className="voice-preview" onClick={previewLocal}>▶ Probar voz local</button>}
