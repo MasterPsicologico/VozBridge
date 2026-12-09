@@ -20,6 +20,19 @@ function clean(value: unknown, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+function extractAssistantText(data: any): string {
+  const message = data?.choices?.[0]?.message;
+  const candidates = [message?.content, data?.output_text, data?.choices?.[0]?.text];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (Array.isArray(candidate)) {
+      const joined = candidate.map((part: any) => typeof part === "string" ? part : typeof part?.text === "string" ? part.text : "").filter(Boolean).join("\\n").trim();
+      if (joined) return joined;
+    }
+    if (candidate && typeof candidate === "object" && typeof candidate.text === "string" && candidate.text.trim()) return candidate.text.trim();
+  }
+  return "";
+}
 function parseModelJson(content: string) {
   const cleaned = content.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
   const start = cleaned.indexOf("{");
@@ -116,9 +129,19 @@ export async function POST(req: NextRequest) {
       console.error("NVIDIA tutor error:", response.status, data?.detail || data?.message || "unknown");
       return NextResponse.json({ error: "El tutor no pudo generar la lección en este momento. Inténtalo de nuevo." }, { status: 502 });
     }
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("El tutor no devolvió contenido.");
-    const result = parseModelJson(content);
+    const content = extractAssistantText(data);
+    if (!content) {
+      const finishReason = data?.choices?.[0]?.finish_reason || "desconocido";
+      const responseId = typeof data?.id === "string" ? data.id : "sin-id";
+      console.error("NVIDIA tutor empty response:", { model, finishReason, responseId, choiceCount: Array.isArray(data?.choices) ? data.choices.length : 0, messageKeys: Object.keys(data?.choices?.[0]?.message || {}) });
+      return NextResponse.json({ error: "El modelo respondió sin incluir la lección. Pulsa «Crear mi primera lección» para reintentarlo.", code: "EMPTY_MODEL_RESPONSE" }, { status: 502 });
+    }
+    let result: any;
+    try { result = parseModelJson(content); }
+    catch {
+      console.error("NVIDIA tutor invalid JSON:", { model, finishReason: data?.choices?.[0]?.finish_reason || "desconocido", responseId: data?.id || "sin-id", contentPreview: content.slice(0, 500) });
+      return NextResponse.json({ error: "El tutor recibió una respuesta incompleta o con formato incorrecto. Inténtalo otra vez.", code: "INVALID_MODEL_RESPONSE" }, { status: 502 });
+    }
     return NextResponse.json({ result, model });
   } catch (error) {
     const message = error instanceof Error ? error.message : "No se pudo completar la práctica.";
