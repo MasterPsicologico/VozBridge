@@ -11,6 +11,12 @@ import {
 
 type BrowserVoice = { name: string; lang: string };
 type NeuralVoice = { name: string; languageCodes: string[]; ssmlGender: string };
+function voiceTier(name: string) {
+  if (name.includes("Chirp3-HD")) return "Chirp 3 HD";
+  if (name.includes("Neural2")) return "Neural2";
+  if (name.includes("Wavenet")) return "WaveNet";
+  return "Standard";
+}
 
 async function voiceAuthHeaders() {
   const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
@@ -109,7 +115,7 @@ export function VoiceSettings({
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "No se pudo cargar el catálogo neuronal.");
-        return data.voices as NeuralVoice[];
+        return (data.voices as NeuralVoice[]).filter(voice => /Chirp3-HD|Neural2|Wavenet/i.test(voice.name));
       })
       .then(voices => {
         if (!cancelled) setNeuralVoices(Array.isArray(voices) ? voices : []);
@@ -119,7 +125,7 @@ export function VoiceSettings({
       })
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => { cancelled = true; };
-  }, [ttsLocale]);
+  }, [ttsLocale, userId]);
 
   const updatePreference = useCallback((patch: Partial<LanguageVoicePreference>) => {
     setPreferences(previous => {
@@ -196,7 +202,7 @@ export function VoiceSettings({
           <label>Catálogo neuronal de Google
             <select value={current.neuralVoiceName} onChange={event => updatePreference({ neuralVoiceName: event.target.value })} disabled={catalogLoading || neuralVoices.length === 0}>
               <option value="">{catalogLoading ? "Cargando voces…" : "Selecciona una voz neuronal"}</option>
-              {neuralVoices.map(voice => <option key={voice.name} value={voice.name}>{voice.name} · {voice.ssmlGender.toLowerCase()}</option>)}
+              {neuralVoices.map(voice => <option key={voice.name} value={voice.name}>{voice.name} · {voiceTier(voice.name)} · {voice.ssmlGender.toLowerCase()}</option>)}
             </select>
           </label>
           <button type="button" className="voice-preview" disabled={!current.neuralVoiceName || previewing} onClick={() => void previewNeural()}>
@@ -207,7 +213,7 @@ export function VoiceSettings({
         </div>
       )}
       {current.engine === "local" && <button type="button" className="voice-preview" onClick={previewLocal}>▶ Probar voz local</button>}
-      <p className="voice-settings-hint">Si la voz neuronal falla o no está configurada, VozBridge vuelve a la voz local automáticamente.</p>
+      <p className="voice-settings-hint">Si la voz neuronal falla, VozBridge vuelve a la voz local automáticamente. Las voces disponibles y su coste dependen del modelo elegido.</p>
     </div>
   );
 }
