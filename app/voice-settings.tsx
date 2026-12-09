@@ -112,7 +112,20 @@ export function VoiceSettings({
         return Array.isArray(data.voices) ? data.voices as NeuralVoice[] : [];
       })
       .then(voices => {
-        if (!cancelled) setNeuralVoices(Array.isArray(voices) ? voices : []);
+        if (!cancelled) {
+          const available = Array.isArray(voices) ? voices : [];
+          setNeuralVoices(available);
+          setPreferences(previous => {
+            const saved = previous[languageCode];
+            if (!saved?.neuralVoiceName || available.some(voice => voice.name === saved.neuralVoiceName)) return previous;
+            const next = {
+              ...previous,
+              [languageCode]: { ...saved, neuralVoiceName: "" },
+            };
+            writeLocalVoicePreferences(userId, next);
+            return next;
+          });
+        }
       })
       .catch(error => {
         if (!cancelled) setCatalogError(error instanceof Error ? error.message : "Catálogo neuronal no disponible.");
