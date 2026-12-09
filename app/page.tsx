@@ -269,6 +269,7 @@ export default function Home(){
   const original=typedText.trim();
   if(!original||typedSubmitting||room.remoteSpeaking)return;
   setTypedSubmitting(true);
+  if(active.current){active.current=false;if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);rec.current?.stop();room.sendTurnState(false)}
   setError("");
   setSrc(original);
   setPartial("");
@@ -283,13 +284,13 @@ export default function Home(){
    setSharedMessages(items=>[...items.slice(-19),message]);
    persistMessageRef.current(message);
    setTypedText("");
-   if(auto)speak(translated);
+   speak(translated);
   }catch(error){
    setError(error instanceof Error?error.message:"No se pudo traducir el texto escrito.");
   }finally{
    setTypedSubmitting(false);
   }
- },[typedText,typedSubmitting,room.remoteSpeaking,translate,from,to,room.sendTranslation,auto,speak]);
+ },[typedText,typedSubmitting,room.remoteSpeaking,translate,from,to,room.sendTranslation,room.sendTurnState,speak]);
  const schedule=()=>{if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void finish(),silence)};
  function start(){const w=window as Win,C=w.SpeechRecognition||w.webkitSpeechRecognition;if(!C){setError(localizedUi.browserError||uiText(sourceLanguage,"browserError"));return}speechSeq.current++;window.speechSynthesis.cancel();audioRef.current?.pause();audioRef.current=null;req.current?.abort();lastTranslation.current=null;inFlight.current=null;lastPartialText.current="";lastPartialAt.current=0;partialRequestedWords.current=0;setLatency(null);setRequestCount(0);source.current="";interim.current="";if(translationTimer.current)clearTimeout(translationTimer.current);setSrc("");setPartial("");setDst("");setError("");finalizing.current=false;const r=new C();r.lang=sourceLang;r.continuous=true;r.interimResults=true;r.onstart=()=>{active.current=true;room.sendTurnState(true);setPhase("listening")};r.onresult=e=>{let f="",p="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+" ";else p+=e.results[i][0].transcript}if(f){source.current=(source.current+" "+f).trim();setSrc(source.current)}interim.current=p;setPartial(p);const all=(source.current+" "+p).trim();const words=all?all.split(/\s+/).length:0;const previousWords=lastPartialText.current?lastPartialText.current.split(/\s+/).length:0;const grewBy=words-Math.max(previousWords,partialRequestedWords.current);const hasBoundary=/[,.!?;:]$/.test(all);const firstUsefulSnapshot=!lastPartialText.current&&words>=2;if(all.length>2&&(firstUsefulSnapshot||grewBy>=1||hasBoundary)&&all!==lastPartialText.current){lastPartialText.current=all;if(translationTimer.current)clearTimeout(translationTimer.current);const adaptiveInterval=latency===null?400:Math.max(300,Math.min(650,Math.round(latency*0.45)));const wait=Math.max(0,adaptiveInterval-(Date.now()-lastPartialAt.current));translationTimer.current=setTimeout(()=>{const snapshot=(source.current+" "+interim.current).trim();if(snapshot===lastPartialText.current&&snapshot!==lastTranslation.current?.text){lastPartialAt.current=Date.now();partialRequestedWords.current=snapshot.split(/\s+/).length;void translate(snapshot).then(translated=>{if(translated)room.sendTranslation({id:crypto.randomUUID(),original:snapshot,translated,source:from,target:to,final:false})})}},wait)}schedule()};r.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted"){setError((localizedUi.micError||uiText(sourceLanguage,"micError"))+": "+e.error);setPhase("error");active.current=false}};r.onend=()=>{if(active.current&&!finalizing.current){try{r.start()}catch{}}};rec.current=r;try{r.start()}catch{setError(localizedUi.startMicError||uiText(sourceLanguage,"startMicError"))}}
  function reset(){setTypedText("");speechSeq.current++;active.current=false;resumeAfterRemote.current=false;audioRef.current?.pause();audioRef.current=null;room.sendTurnState(false);if(timer.current)clearTimeout(timer.current);if(translationTimer.current)clearTimeout(translationTimer.current);lastTranslation.current=null;inFlight.current=null;translationCache.current.clear();lastPartialText.current="";lastPartialAt.current=0;partialRequestedWords.current=0;setLatency(null);setRequestCount(0);req.current?.abort();rec.current?.abort();window.speechSynthesis.cancel();source.current="";interim.current="";setSrc("");setPartial("");setDst("");setError("");setPhase("idle");setSharedMessages([]);setIncomingPreview("")}
@@ -306,7 +307,7 @@ export default function Home(){
  <section className="typed-entry" aria-label="Traducción por escritura">
   <label htmlFor="typed-message"><span>✎ Escribir para traducir</span><small>Escribe tu mensaje completo y pulsa el botón cuando estés listo. También puedes usar Ctrl + Enter.</small></label>
   <textarea id="typed-message" value={typedText} onChange={event=>setTypedText(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();void submitTypedText()}}} placeholder={`Escribe aquí en ${sourceInfo.label}…`} rows={4} disabled={typedSubmitting||room.remoteSpeaking}/>
-  <div className="typed-entry-footer"><span>{typedText.length} caracteres · ${targetInfo.label}</span><button type="button" onClick={()=>void submitTypedText()} disabled={!typedText.trim()||typedSubmitting||room.remoteSpeaking}>{typedSubmitting?"Traduciendo…":"⇄ Traducir y pronunciar"}</button></div>
+  <div className="typed-entry-footer"><span>{typedText.length} caracteres · {targetInfo.label}</span><button type="button" onClick={()=>void submitTypedText()} disabled={!typedText.trim()||typedSubmitting||room.remoteSpeaking}>{typedSubmitting?"Traduciendo…":"⇄ Traducir y pronunciar"}</button></div>
  </section>
  <div className="action"><div><small>{t("conversation")}</small><b>{phase==="listening"?t("listening"):phase==="speaking"?t("playing"):t("startConversation")}</b><span>{t("pauseHint")}</span></div>{phase==="listening"?<button className="stop" onClick={()=>void finish()}>■ {t("finish")}</button>:<button disabled={phase==="translating"||phase==="speaking"||room.remoteSpeaking} onClick={start}>● {t("speak")}</button>}</div>
  {error&&<div className="error">{error}</div>}<div className="note">✓ {t("note")}</div>{room.status==="connected"&&<div className="remote-preview"><small>{t("incoming")}</small><p>{incomingPreview||t("waiting")}</p></div>}</section>
