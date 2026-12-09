@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "../lib/supabase-browser";
 
 type LearningItem = {
@@ -67,6 +67,8 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
   const [hintOpen, setHintOpen] = useState<Record<string, boolean>>({});
   const [micStatus, setMicStatus] = useState("");
   const [savedAt, setSavedAt] = useState("");
+  const [readyKey, setReadyKey] = useState("");
+  const autoRequestedKey = useRef("");
   const storageKey = useMemo(() => userId ? "vozbridge-tutor-v1:" + userId + ":" + targetLanguage : "", [userId, targetLanguage]);
   const relevantItems = useMemo(() => items.filter(item => item.target_language === targetLanguage).slice(0, 12), [items, targetLanguage]);
 
@@ -74,7 +76,7 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
     if (!storageKey) return;
     try {
       const raw = localStorage.getItem(storageKey);
-      if (!raw) { setLesson(null); setAnswers({}); setResults({}); setSavedAt(""); return; }
+      if (!raw) { setLesson(null); setAnswers({}); setResults({}); setSavedAt(""); setReadyKey(storageKey); return; }
       const saved = JSON.parse(raw);
       if (saved?.lesson?.title) {
         setLesson(saved.lesson);
@@ -82,7 +84,8 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
         setResults(saved.results || {});
         setSavedAt(saved.savedAt || "");
       }
-    } catch { setLesson(null); }
+      setReadyKey(storageKey);
+    } catch { setLesson(null); setReadyKey(storageKey); }
   }, [storageKey]);
 
   useEffect(() => {
@@ -90,7 +93,7 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
     try { localStorage.setItem(storageKey, JSON.stringify({ lesson, answers, results, savedAt })); } catch {}
   }, [storageKey, lesson, answers, results, savedAt]);
 
-  const generateLesson = async () => {
+  const generateLesson = useCallback(async () => {
     setBusy(true); setError(""); setMicStatus("");
     try {
       const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
@@ -117,7 +120,14 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo crear la lección.");
     } finally { setBusy(false); }
-  };
+  }, [userId, sourceLanguage, targetLanguage, relevantItems]);
+
+  useEffect(() => {
+    if (readyKey === storageKey && userId && !lesson && !busy && autoRequestedKey.current !== storageKey) {
+      autoRequestedKey.current = storageKey;
+      void generateLesson();
+    }
+  }, [readyKey, storageKey, userId, lesson, busy, generateLesson]);
 
   const checkAnswer = async (exercise: Exercise, answerOverride?: string) => {
     const answer = (answerOverride ?? answers[exercise.id] ?? "").trim();
