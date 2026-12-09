@@ -212,3 +212,70 @@
 .live-subtitles .source-editor:focus{outline:none}
 .live-subtitles .source-editor:disabled{opacity:.72}
 @media(max-width:700px){.live-subtitles .source-editor{min-height:56px;margin:12px 0;font-size:18px;line-height:1.5}}
+
+
+/* AI language tutor: compact, touch-friendly lesson and practice cards */
+.learning-tutor{display:flex;flex-direction:column;gap:14px;margin:12px 0 18px;padding:17px;border:1px solid #355a55;border-radius:15px;background:linear-gradient(155deg,#102723,#0d1a26);color:#edf7f4}
+.learning-tutor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.learning-tutor-head small,.learning-section-label{color:var(--mint);font:700 9px 'DM Mono',monospace;letter-spacing:1.2px}
+.learning-tutor-head h3{margin:6px 0;font:700 19px Manrope,sans-serif}
+.learning-tutor-head p,.learning-lesson-title p{margin:0;color:#9eb2b4;font:12px/1.5 'DM Sans',sans-serif}
+.learning-level{flex:none;padding:6px 9px;border:1px solid #456b60;border-radius:99px;color:var(--mint);font:10px 'DM Mono',monospace}
+.learning-tutor-context{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 11px;border-radius:9px;background:#ffffff08;color:#91aaa7;font:10px 'DM Mono',monospace}
+.learning-start{padding:16px;border:1px solid #345249;border-radius:12px;background:#102e28}
+.learning-start p{margin:0 0 13px;color:#c1d5d0;font:12px/1.6 'DM Sans',sans-serif}
+.learning-start button,.learning-lesson-title>button,.learning-exercise-actions>button:last-child{min-height:42px;padding:10px 14px;border:0;border-radius:9px;background:var(--mint);color:#10201f;font:700 12px Manrope,sans-serif;cursor:pointer}
+.learning-start button:disabled,.learning-lesson-title>button:disabled,.learning-exercise-actions button:disabled{opacity:.55;cursor:wait}
+.learning-lesson-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.learning-lesson-title small{color:#8faaa5;font:9px 'DM Mono',monospace;letter-spacing:1px}
+.learning-lesson-title h4{margin:5px 0;font:700 17px Manrope,sans-serif}
+.learning-lesson-title>button{flex:none;min-height:36px;padding:8px 11px}
+.learning-grammar,.learning-memory-tip{padding:14px;border:1px solid #38564f;border-radius:11px;background:#102923}
+.learning-grammar>small{color:var(--mint);font:700 9px 'DM Mono',monospace;letter-spacing:1px}
+.learning-grammar h4{margin:7px 0;font:700 14px Manrope}
+.learning-grammar p,.learning-memory-tip p{margin:7px 0;color:#c4d6d1;font:12px/1.6 'DM Sans',sans-serif}
+.learning-pattern{padding:10px 12px;border-radius:8px;background:#071a18;color:#b9f4df;font:600 13px/1.5 'DM Mono',monospace;overflow-wrap:anywhere}
+.learning-grammar .learning-note{margin-bottom:0;color:#9eb8b1;font-size:11px}
+.learning-examples,.learning-exercises{display:flex;flex-direction:column;gap:9px}
+.learning-examples>article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid #314a50;border-radius:10px;background:#101f2a}
+.learning-examples strong{color:#e5fff5;font:600 14px/1.5 Manrope,sans-serif;overflow-wrap:anywhere}
+.learning-examples p{margin:4px 0;color:#b2c2c8;font:11px/1.5 'DM Sans',sans-serif}
+.learning-examples small{color:#8fa8ae;font:10px/1.5 'DM Sans',sans-serif}
+.learning-examples button,.learning-feedback button{flex:none;width:38px;height:38px;border:1px solid #42695e;border-radius:10px;background:#183c34;color:var(--mint);cursor:pointer}
+.learning-exercise{padding:13px;border:1px solid #344a5b;border-radius:11px;background:#101e2c}
+.learning-exercise-top{display:flex;justify-content:space-between;gap:10px;color:#8da5b3;font:9px 'DM Mono',monospace}
+.learning-exercise-top span{color:#b9d9cf}
+.learning-exercise>p{margin:10px 0;color:#e8f0f7;font:13px/1.55 'DM Sans',sans-serif}
+.learning-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.learning-options button{min-width:0;min-height:40px;padding:9px;border:1px solid #3c5269;border-radius:8px;background:#182a3d;color:#eaf1f7;font:12px 'DM Sans',sans-serif;overflow-wrap:anywhere;cursor:pointer}
+.learning-options button.selected{border-color:var(--mint);background:#173b34;color:#d9fff0}
+.learning-answer-row{display:flex;gap:8px}
+.learning-answer-row input{width:100%;min-width:0;min-height:42px;padding:10px;border:1px solid #40556c;border-radius:8px;background:#091523;color:white;font:13px 'DM Sans',sans-serif}
+.learning-answer-row>button{flex:none;width:44px;border:1px solid #42695e;border-radius:8px;background:#183c34;color:var(--mint);font-size:18px}
+.learning-exercise-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:11px}
+.learning-exercise-actions .learning-hint{border:0;background:transparent;color:#9db7b2;font:11px 'DM Sans',sans-serif;text-decoration:underline;cursor:pointer}
+.learning-exercise-actions>button:last-child{min-height:38px;padding:8px 11px;font-size:11px}
+.learning-hint-text{padding:9px 10px;border-left:2px solid #8fcdb8;background:#ffffff08;color:#b8ccc8!important;font-size:11px!important}
+.learning-feedback{margin-top:11px;padding:11px;border:1px solid #3c6658;border-radius:9px;background:#102b25}
+.learning-feedback.needs-review{border-color:#806747;background:#30291c}
+.learning-feedback strong{color:var(--mint);font:700 12px Manrope}
+.learning-feedback.needs-review strong{color:#f1cf94}
+.learning-feedback p{margin:6px 0;color:#d2e0dc;font:11px/1.55 'DM Sans',sans-serif}
+.learning-feedback>div{color:#d8fff0;font:600 14px/1.5 Manrope;overflow-wrap:anywhere}
+.learning-feedback small{display:block;margin-top:6px;color:#9eb9b0;font:10px/1.5 'DM Sans',sans-serif}
+.learning-feedback button{width:auto;height:auto;margin-top:10px;padding:8px 10px;font:11px 'DM Sans',sans-serif}
+.learning-memory-tip strong{color:var(--mint);font:700 12px Manrope}
+.learning-memory-tip small{color:#8fa8a1;font:10px/1.5 'DM Sans',sans-serif}
+.learning-mic-status,.learning-error{margin:0;padding:9px 11px;border-radius:8px;background:#ffffff0b;color:#b7d4cb;font:11px/1.5 'DM Sans',sans-serif}
+.learning-error{color:#ffd1ca;background:#40272b}
+.learning-privacy-note{margin:0;color:#7f9699;font:9px/1.55 'DM Sans',sans-serif}
+@media(max-width:500px){
+ .learning-tutor{padding:13px;margin:10px 0 15px}
+ .learning-tutor-head h3{font-size:17px}
+ .learning-tutor-context{flex-direction:column;gap:5px}
+ .learning-lesson-title{flex-direction:column}
+ .learning-lesson-title>button{width:100%}
+ .learning-options{grid-template-columns:1fr}
+ .learning-exercise-actions{align-items:stretch}
+ .learning-exercise-actions>button:last-child{flex:1}
+}
