@@ -242,7 +242,7 @@ export default function Home(){
   };
   if(preference.engine==="neural"&&preference.neuralVoiceName){
    try{
-    const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,languageCode:language(languageCode).tts,voiceName:preference.neuralVoiceName,speakingRate:rate})});
+    const {data:{session}}=await getSupabaseBrowserClient().auth.getSession();if(!session?.access_token)throw new Error("No hay una sesión activa de VozBridge.");const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({text,languageCode:language(languageCode).tts,voiceName:preference.neuralVoiceName,speakingRate:rate})});
     const data=await response.json();
     if(!response.ok||typeof data.audioContent!=="string")throw new Error(data.error||"La voz neuronal no está disponible.");
     if(speechId!==speechSeq.current)return;
@@ -250,7 +250,7 @@ export default function Home(){
     audioRef.current=audio;
     audio.onplay=()=>{if(speechId===speechSeq.current){setPhase("speaking");setVoiceStatus("Voz neuronal activa")}};
     audio.onended=finishSpeech;
-    audio.onerror=()=>{if(speechId===speechSeq.current){setVoiceStatus("La voz neuronal falló; se usa la voz local.");playLocal()}};
+    audio.onerror=()=>{if(speechId===speechSeq.current){audioRef.current=null;setVoiceStatus("La voz neuronal falló; se usa la voz local.");playLocal()}};
     try{await audio.play()}catch(error){audio.onended=null;audio.onerror=null;if(speechId===speechSeq.current){setVoiceStatus("El audio neuronal no pudo reproducirse; se usa la voz local.");playLocal()}}
     return;
    }catch(error){
