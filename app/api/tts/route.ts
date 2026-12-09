@@ -1,14 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const GOOGLE_TTS_BASE = "https://texttospeech.googleapis.com/v1";
+const requestWindows = new Map<string, { startedAt: number; count: number }>();
 
 function apiKey() {
   return process.env.GOOGLE_CLOUD_TTS_API_KEY || "";
 }
 
+async function authorizedUser(req: NextRequest) {
+  const authorization = req.headers.get("authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!token || !url || !key) return null;
+  try {
+    const supabase = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await supabase.auth.getUser(token);
+    return error ? null : data.user;
+  } catch {
+    return null;
+  }
+}
+
+function withinRateLimit(userId: string, limit: number) {
+  const now = Date.now();
+  const current = requestWindows.get(userId);
+  if (!current || now - current.startedAt >= 60_000) {
+    requestWindows.set(userId, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= limit) return false;
+  current.count += 1;
+  return true;
+}
+
 export async function GET(req: NextRequest) {
+  const user = await authorizedUser(req);
+  if (!user) return NextResponse.json({ error: "Debes tener una sesión activa para consultar las voces." }, { status: 401 });
+  if (!withinRateLimit(user.id, 60)) return NextResponse.json({ error: "Demasiadas consultas al catálogo. Espera un minuto." }, { status: 429 });
   const key = apiKey();
   if (!key) {
     return NextResponse.json(
@@ -47,6 +81,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await authorizedUser(req);
+  if (!user) return NextResponse.json({ error: "Debes tener una sesión activa para generar audio." }, { status: 401 });
+  if (!withinRateLimit(user.id, 18)) return NextResponse.json({ error: "Has alcanzado el límite temporal de voces. Espera un minuto." }, { status: 429 });
   const key = apiKey();
   if (!key) {
     return NextResponse.json(
