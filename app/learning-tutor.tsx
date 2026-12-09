@@ -137,8 +137,15 @@ export function LearningTutor({ userId, sourceLanguage, targetLanguage, items }:
       if (next.examples.length < 2 || next.exercises.some(exercise => !exercise.expected)) {
         throw new Error("La lección llegó incompleta. Inténtalo nuevamente.");
       }
+      const now = new Date().toISOString();
+      const savedLesson = { lesson: next, answers: {}, results: {}, savedAt: now };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(savedLesson));
+      } catch {
+        throw new Error("La lección se generó, pero el navegador no pudo guardarla. Revisa el espacio disponible y vuelve a intentarlo.");
+      }
       setLesson(next); setAnswers({}); setResults({}); setHintOpen({});
-      const now = new Date().toISOString(); setSavedAt(now);
+      setSavedAt(now);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo crear la lección.");
     } finally { setBusy(false); }
