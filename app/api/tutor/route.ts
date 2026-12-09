@@ -115,9 +115,11 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model,
         messages: [{ role: "system", content: system }, { role: "user", content: userPrompt }],
-        temperature: 0.25,
+        temperature: 0.2,
         top_p: 0.85,
-        max_tokens: mode === "check" ? 700 : 1800,
+        max_tokens: mode === "check" ? 700 : 2200,
+        response_format: { type: "json_object" },
+        chat_template_kwargs: { enable_thinking: false },
         stream: false,
       }),
       signal: AbortSignal.timeout(45_000),
