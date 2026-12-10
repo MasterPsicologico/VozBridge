@@ -279,3 +279,4 @@
  .learning-exercise-actions{align-items:stretch}
  .learning-exercise-actions>button:last-child{flex:1}
 }
+\n.integrity-panel{margin:0 24px 18px;padding:15px 17px;border:1px solid #34445e;border-radius:12px;background:#0d1725;color:#dce6f3}.integrity-heading{display:flex;justify-content:space-between;align-items:center;color:var(--mint)}.integrity-panel>p{font-size:13px;line-height:1.55;color:#c5d0df;margin:10px 0}.integrity-panel ul{margin:8px 0;padding-left:20px;color:#f0d7a0;font-size:12px;line-height:1.6}.ambiguity-block{margin-top:12px;padding-top:10px;border-top:1px solid #34445e}.ambiguity-block>b{font:11px "DM Mono",monospace;color:#f0d7a0}.integrity-panel>small{font-size:10px;color:#8997ad}\n
