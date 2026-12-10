@@ -84,3 +84,18 @@ No introduzcas nunca una Supabase secret/service-role key en variables `NEXT_PUB
 - Cada usuario mantiene su propio sentido de traducción (español → francés o francés → español).
 - La voz remota usa el idioma destino del mensaje y pausa el micrófono local durante la reproducción para evitar realimentación.
 - La conversación compartida se conserva en pantalla mientras la página permanezca abierta; no se almacena como historial permanente.
+
+## Tutor de idiomas con IA
+
+La pestaña **Aprendizaje** del perfil incorpora un tutor que usa las últimas 12 frases guardadas del idioma destino para preparar microlecciones con una explicación gramatical, ejemplos, pronunciación aproximada y ejercicios interactivos. La revisión de respuestas acepta variantes naturales mediante una segunda evaluación del modelo.
+
+### Configuración
+
+- Reutiliza `NVIDIA_API_KEY` y la sesión autenticada de Supabase.
+- El modelo de tutor se configura con `NVIDIA_TUTOR_MODEL`; por defecto se usa `nvidia/nemotron-3.5-lightning-30b-a3b`.
+- El endpoint `/api/tutor` valida la sesión con Supabase, limita el tamaño del historial y aplica un límite básico de solicitudes por usuario.
+- Las lecciones y respuestas de práctica se guardan localmente en el dispositivo. Las frases de aprendizaje continúan en la tabla `learning_items` de Supabase.
+- El reconocimiento de voz en ejercicios depende del navegador. La transcripción reconocida permite revisar las palabras, pero no equivale a una medición fonética precisa del acento.
+
+El contenido gramatical es generado por IA y debe tratarse como material didáctico revisable, no como una gramática académica infalible. Para un uso avanzado, conviene contrastar reglas y excepciones con referencias lingüísticas fiables.
+
