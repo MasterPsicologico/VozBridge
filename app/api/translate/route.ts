@@ -7,6 +7,8 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
+const NVIDIA_4B_MODEL = "nvidia/riva-translate-4b-instruct-v2";
+const NVIDIA_4B_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const NVIDIA_NVCF_FUNCTIONS_URL =
   "https://api.nvcf.nvidia.com/v2/nvcf/functions?visibility=public,authorized";
 const NVIDIA_FUNCTION_CACHE_MS = 5 * 60 * 1000;
@@ -82,6 +84,92 @@ const SUPPORTED_LANGUAGES = new Set([
   "ro", "ru", "sk", "sv", "zh-CN", "zh-TW", "ja", "hi", "ko",
   "et", "sl", "bg", "uk", "hr", "ar", "vi", "tr", "id", "th"
 ]);
+
+const NVIDIA_4B_LANGUAGE_CODES: Record<string, string> = {
+  en: "en", cs: "cs", da: "da", de: "de", el: "el", "es-US": "es-us",
+  "es-ES": "es-es", fi: "fi", fr: "fr", hu: "hu", it: "it", lt: "lt",
+  lv: "lv", nl: "nl", no: "no", pl: "pl", "pt-PT": "pt-pt",
+  "pt-BR": "pt-br", ro: "ro", ru: "ru", sk: "sk", sv: "sv",
+  "zh-CN": "zh-cn", "zh-TW": "zh-tw", ja: "ja", hi: "hi", ko: "ko",
+  et: "et", sl: "sl", bg: "bg", uk: "uk", hr: "hr", ar: "ar",
+  vi: "vi", tr: "tr", id: "id", th: "th"
+};
+
+function get4bPairTag(source: string, target: string): string {
+  const sourceCode = NVIDIA_4B_LANGUAGE_CODES[source];
+  const targetCode = NVIDIA_4B_LANGUAGE_CODES[target];
+  if (!sourceCode || !targetCode) {
+    throw new Error("El modelo 4B no admite este idioma.");
+  }
+  return source === "en"
+    ? `en-${targetCode}`
+    : `${sourceCode}-en`;
+}
+
+async function translateWith4B(
+  text: string,
+  source: string,
+  target: string,
+  apiKey: string,
+  signal: AbortSignal
+): Promise<string> {
+  const requestPair = async (input: string, from: string, to: string) => {
+    const pairTag = get4bPairTag(from, to);
+    const response = await fetch(NVIDIA_4B_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        model: NVIDIA_4B_MODEL,
+        messages: [
+          { role: "system", content: pairTag },
+          { role: "user", content: input },
+        ],
+        temperature: 0,
+        max_tokens: 4096,
+        stream: false,
+      }),
+      cache: "no-store",
+      signal,
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      console.error("NVIDIA Riva 4B API error:", {
+        status: response.status,
+        detail: detail.slice(0, 700),
+        pair: pairTag,
+      });
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("NVIDIA rechazó la clave API para el modelo Riva 4B.");
+      }
+      if (response.status === 429) {
+        throw new Error("NVIDIA alcanzó el límite temporal de solicitudes del modelo 4B. Inténtalo de nuevo.");
+      }
+      throw new Error(`NVIDIA Riva 4B respondió HTTP ${response.status}.`);
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    const result = data.choices?.[0]?.message?.content?.trim();
+    if (!result) {
+      throw new Error("NVIDIA Riva 4B no devolvió una traducción.");
+    }
+    return result;
+  };
+
+  // The published 4B prompt template exposes language pairs to/from English.
+  // For non-English pairs, use English as a pivot while keeping one 12s budget.
+  if (source === "en") return requestPair(text, source, target);
+  if (target === "en") return requestPair(text, source, target);
+
+  const english = await requestPair(text, source, "en");
+  return requestPair(english, "en", target);
+}
 
 let client: any;
 
@@ -187,10 +275,9 @@ function translate(
   });
 }
 
-
 export async function POST(req: NextRequest) {
   try {
-    const { text, source, target } = await req.json();
+    const { text, source, target, model } = await req.json();
 
     if (typeof text !== "string" || !text.trim() || text.length > 5000) {
       return NextResponse.json(
@@ -210,17 +297,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const functionId = await resolveNvidiaRivaFunctionId(key);
-    const chunks = splitText(text);
-    const translation = await translate(chunks, source, target, key, functionId, req.signal);
+    const selectedModel = model === "riva-4b" ? "riva-4b" : "riva-1.6b";
+    let translation: string;
+    let provider: string;
+
+    if (selectedModel === "riva-4b") {
+      const modelSignal = AbortSignal.any([
+        req.signal,
+        AbortSignal.timeout(12000),
+      ]);
+      translation = await translateWith4B(
+        text.trim(),
+        source,
+        target,
+        key,
+        modelSignal
+      );
+      provider = "NVIDIA Riva Translate 4B Instruct v2";
+    } else {
+      const functionId = await resolveNvidiaRivaFunctionId(key);
+      const chunks = splitText(text);
+      translation = await translate(chunks, source, target, key, functionId, req.signal);
+      provider = "NVIDIA Riva Translate 1.6B";
+    }
+
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
       translation,
-      model: NVIDIA_RIVA_MODEL,
-      provider: "NVIDIA Riva Translate 1.6B",
+      model: selectedModel,
+      provider,
     });
   } catch (error) {
-    if (req.signal.aborted || (error instanceof Error && error.message === "ABORTED")) {
+    if (req.signal.aborted || (error instanceof Error && (error.message === "ABORTED" || error.name === "AbortError"))) {
       return new Response(null, { status: 499 });
     }
     const message = error instanceof Error ? error.message : "No se pudo completar la traducción.";
