@@ -4,9 +4,77 @@ import * as protoLoader from "@grpc/proto-loader";
 import path from "node:path";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
-const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
+const NVIDIA_NVCF_FUNCTIONS_URL =
+  "https://api.nvcf.nvidia.com/v2/nvcf/functions?visibility=public,authorized";
+const NVIDIA_FUNCTION_CACHE_MS = 5 * 60 * 1000;
+
+let cachedNvidiaFunctionId: string | null = null;
+let cachedNvidiaFunctionIdAt = 0;
+
+async function resolveNvidiaRivaFunctionId(apiKey: string): Promise<string> {
+  if (
+    cachedNvidiaFunctionId &&
+    Date.now() - cachedNvidiaFunctionIdAt < NVIDIA_FUNCTION_CACHE_MS
+  ) {
+    return cachedNvidiaFunctionId;
+  }
+
+  const response = await fetch(NVIDIA_NVCF_FUNCTIONS_URL, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error("NVIDIA NVCF function discovery failed:", {
+      status: response.status,
+      detail: detail.slice(0, 500),
+    });
+    throw new Error(
+      response.status === 401 || response.status === 403
+        ? "NVIDIA rechazó la clave API al consultar las funciones activas. Revisa NVIDIA_API_KEY."
+        : `No se pudo consultar el catálogo de funciones NVIDIA (HTTP ${response.status}).`
+    );
+  }
+
+  const payload = (await response.json()) as {
+    functions?: Array<{ id?: string; name?: string; status?: string }>;
+  };
+
+  const activeFunction = payload.functions?.find((item) => {
+    const normalizedName = (item.name || "").replace(/^ai-/, "");
+    return (
+      item.status === "ACTIVE" &&
+      normalizedName === "riva-translate-1_6b" &&
+      typeof item.id === "string" &&
+      item.id.length > 0
+    );
+  });
+
+  if (!activeFunction?.id) {
+    console.error("No active NVIDIA Riva Translate function was found.");
+    throw new Error(
+      "NVIDIA no muestra una función Riva Translate 1.6B activa para esta clave API."
+    );
+  }
+
+  cachedNvidiaFunctionId = activeFunction.id;
+  cachedNvidiaFunctionIdAt = Date.now();
+  console.info("Resolved active NVIDIA Riva function:", {
+    functionName: activeFunction.name,
+    resolvedAt: new Date(cachedNvidiaFunctionIdAt).toISOString(),
+  });
+
+  return activeFunction.id;
+}
 
 const SUPPORTED_LANGUAGES = new Set([
   "en", "cs", "da", "de", "el", "es-US", "es-ES", "fi", "fr",
@@ -55,6 +123,7 @@ function translate(
   source: string,
   target: string,
   key: string,
+  functionId: string,
   signal?: AbortSignal
 ) {
   return new Promise<string>((resolve, reject) => {
@@ -64,7 +133,7 @@ function translate(
     }
 
     const metadata = new grpc.Metadata();
-    metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
+    metadata.add("function-id", functionId);
     metadata.add("authorization", "Bearer " + key);
 
     const sourceLanguage = source === "es-ES" ? "es-US" : source;
@@ -141,8 +210,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const functionId = await resolveNvidiaRivaFunctionId(key);
     const chunks = splitText(text);
-    const translation = await translate(chunks, source, target, key, req.signal);
+    const translation = await translate(chunks, source, target, key, functionId, req.signal);
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
       translation,
