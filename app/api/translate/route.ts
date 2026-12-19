@@ -4,6 +4,9 @@ import * as protoLoader from "@grpc/proto-loader";
 import path from "node:path";
 
 export const runtime = "nodejs";
+// Give NVIDIA enough time for occasional cold starts while keeping the route bounded.
+export const maxDuration = 30;
+const NVIDIA_RIVA_DEADLINE_MS = 25000;
 
 const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
@@ -71,6 +74,7 @@ function translate(
     const targetLanguage = target === "es-ES" ? "es-US" : target;
     let settled = false;
     let call: grpc.ClientUnaryCall | undefined;
+    const startedAt = Date.now();
 
     const cleanup = () => signal?.removeEventListener("abort", onAbort);
     const finish = (callback: () => void) => {
@@ -92,7 +96,7 @@ function translate(
         targetLanguage,
       },
       metadata,
-      { deadline: new Date(Date.now() + 12000) },
+      { deadline: new Date(Date.now() + NVIDIA_RIVA_DEADLINE_MS) },
       (error: grpc.ServiceError | null, response: any) => {
         if (settled) return;
         if (error) {
@@ -100,7 +104,14 @@ function translate(
             finish(() => reject(new Error("ABORTED")));
             return;
           }
-          console.error("NVIDIA Riva gRPC error:", error.code, error.details);
+          console.error("NVIDIA Riva gRPC error:", {
+            code: error.code,
+            details: error.details,
+            durationMs: Date.now() - startedAt,
+            sourceLanguage,
+            targetLanguage,
+            textCount: texts.length,
+          });
           finish(() => reject(new Error("NVIDIA Riva: " + (error.details || error.message))));
           return;
         }
@@ -109,6 +120,12 @@ function translate(
           finish(() => reject(new Error("NVIDIA Riva no devolvió una traducción.")));
           return;
         }
+        console.info("NVIDIA Riva gRPC completed:", {
+          durationMs: Date.now() - startedAt,
+          sourceLanguage,
+          targetLanguage,
+          textCount: texts.length,
+        });
         finish(() => resolve(results.join(" ")));
       }
     );
