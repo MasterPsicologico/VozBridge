@@ -161,7 +161,7 @@ function translate(
         targetLanguage,
       },
       metadata,
-      { deadline: new Date(Date.now() + 25000) },
+      { deadline: new Date(Date.now() + 12000) },
       (error: grpc.ServiceError | null, response: any) => {
         if (settled) return;
         if (error) {
