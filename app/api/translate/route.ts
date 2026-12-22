@@ -95,6 +95,8 @@ function translate(
     const metadata = new grpc.Metadata();
     metadata.add("function-id", functionId);
     metadata.add("authorization", "Bearer " + key);
+    // NVCF may need up to 30 seconds to attach a worker to a gRPC session.
+    metadata.add("nvcf-poll-seconds", "35");
 
     const sourceLanguage = source === "es-ES" ? "es-US" : source;
     const targetLanguage = target === "es-ES" ? "es-US" : target;
@@ -121,7 +123,7 @@ function translate(
         targetLanguage,
       },
       metadata,
-      { deadline: new Date(Date.now() + 15000) },
+      { deadline: new Date(Date.now() + 45000) },
       (error: grpc.ServiceError | null, response: any) => {
         if (settled) return;
         if (error) {
