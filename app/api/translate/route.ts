@@ -15,7 +15,7 @@ function googleLanguageCode(language: string) {
 }
 
 function decodeGoogleText(value: string) {
-  return value.replace(/&(#x[0-9a-f]+|#\\d+|amp|lt|gt|quot|apos|#39);/gi, (entity, code) => {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|#39);/gi, (entity, code) => {
     const key = String(code).toLowerCase();
     if (key === "amp") return "&";
     if (key === "lt") return "<";
@@ -38,7 +38,7 @@ async function translateWithGoogle(texts: string[], source: string, target: stri
       format: "text",
     }),
     cache: "no-store",
-    signal: signal || AbortSignal.timeout(12000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
