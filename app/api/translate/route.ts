@@ -7,6 +7,51 @@ export const runtime = "nodejs";
 
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
 
+
+function googleLanguageCode(language: string) {
+  if (language === "es-ES" || language === "es-US") return "es";
+  if (language === "pt-PT" || language === "pt-BR") return "pt";
+  return language;
+}
+
+function decodeGoogleText(value: string) {
+  return value.replace(/&(#x[0-9a-f]+|#\\d+|amp|lt|gt|quot|apos|#39);/gi, (entity, code) => {
+    const key = String(code).toLowerCase();
+    if (key === "amp") return "&";
+    if (key === "lt") return "<";
+    if (key === "gt") return ">";
+    if (key === "quot") return '"';
+    if (key === "apos" || key === "#39") return "'";
+    const point = key.startsWith("#x") ? parseInt(key.slice(2), 16) : parseInt(key.slice(1), 10);
+    return Number.isFinite(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+  });
+}
+
+async function translateWithGoogle(texts: string[], source: string, target: string, apiKey: string, signal?: AbortSignal) {
+  const response = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      q: texts,
+      source: googleLanguageCode(source),
+      target: googleLanguageCode(target),
+      format: "text",
+    }),
+    cache: "no-store",
+    signal: signal || AbortSignal.timeout(12000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = data?.error?.message || ("HTTP " + response.status);
+    throw new Error("Google Cloud Translation: " + reason);
+  }
+  const translations = data?.data?.translations;
+  if (!Array.isArray(translations) || translations.length !== texts.length) {
+    throw new Error("Google Cloud Translation no devolvió todas las traducciones.");
+  }
+  return translations.map((item: any) => decodeGoogleText(String(item?.translatedText || "").trim())).join(" ").trim();
+}
+
 const SUPPORTED_LANGUAGES = new Set([
   "en", "cs", "da", "de", "el", "es-US", "es-ES", "fi", "fr",
   "hu", "it", "lt", "lv", "nl", "no", "pl", "pt-PT", "pt-BR",
@@ -164,16 +209,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Dirección no válida." }, { status: 400 });
     }
 
+    const chunks = splitText(text);
+    const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY;
+    if (googleKey) {
+      const translation = await translateWithGoogle(chunks, source, target, googleKey, req.signal);
+      if (req.signal.aborted) return new Response(null, { status: 499 });
+      return NextResponse.json({
+        translation,
+        model: "Google Cloud Translation NMT",
+        provider: "Google Cloud Translation",
+      });
+    }
+
     const key = process.env.NVIDIA_API_KEY;
     if (!key) {
       return NextResponse.json(
-        { error: "Falta NVIDIA_API_KEY en las variables de entorno." },
+        { error: "Configura GOOGLE_TRANSLATE_API_KEY o NVIDIA_API_KEY en las variables de entorno." },
         { status: 503 }
       );
     }
 
     const functionId = await resolveFunctionId(key, req.signal);
-    const chunks = splitText(text);
     const translation = await translate(chunks, source, target, key, functionId, req.signal);
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
