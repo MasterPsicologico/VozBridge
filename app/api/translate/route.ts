@@ -5,7 +5,6 @@ import path from "node:path";
 
 export const runtime = "nodejs";
 
-const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
 const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
 
 const SUPPORTED_LANGUAGES = new Set([
@@ -16,6 +15,35 @@ const SUPPORTED_LANGUAGES = new Set([
 ]);
 
 let client: any;
+
+let cachedFunctionId: { id: string; expiresAt: number } | null = null;
+let functionIdLookup: Promise<string> | null = null;
+
+async function resolveFunctionId(key: string, signal?: AbortSignal): Promise<string> {
+  const configured = process.env.NVIDIA_RIVA_FUNCTION_ID?.trim();
+  if (configured) return configured;
+  if (cachedFunctionId && cachedFunctionId.expiresAt > Date.now()) return cachedFunctionId.id;
+  if (functionIdLookup) return functionIdLookup;
+  functionIdLookup = (async () => {
+    const response = await fetch("https://api.nvcf.nvidia.com/v2/nvcf/functions?visibility=public,authorized", {
+      headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+      cache: "no-store",
+      signal: signal || AbortSignal.timeout(7000),
+    });
+    if (!response.ok) throw new Error("No se pudo consultar el catálogo de NVIDIA para localizar el servicio de traducción (HTTP " + response.status + ").");
+    const data = await response.json();
+    const functions = Array.isArray(data?.functions) ? data.functions : [];
+    const match = functions.find((item: any) => {
+      const name = String(item?.name || "").toLowerCase().replace(/^ai-/, "");
+      return item?.status === "ACTIVE" && name === "riva-translate-1_6b";
+    });
+    if (!match?.id) throw new Error("NVIDIA no muestra una función activa de Riva Translate 1.6B para esta clave API.");
+    cachedFunctionId = { id: String(match.id), expiresAt: Date.now() + 10 * 60 * 1000 };
+    return cachedFunctionId.id;
+  })();
+  try { return await functionIdLookup; }
+  finally { functionIdLookup = null; }
+}
 
 function getClient() {
   if (client) return client;
@@ -55,6 +83,7 @@ function translate(
   source: string,
   target: string,
   key: string,
+  functionId: string,
   signal?: AbortSignal
 ) {
   return new Promise<string>((resolve, reject) => {
@@ -64,7 +93,7 @@ function translate(
     }
 
     const metadata = new grpc.Metadata();
-    metadata.add("function-id", NVIDIA_RIVA_FUNCTION_ID);
+    metadata.add("function-id", functionId);
     metadata.add("authorization", "Bearer " + key);
 
     const sourceLanguage = source === "es-ES" ? "es-US" : source;
@@ -92,7 +121,7 @@ function translate(
         targetLanguage,
       },
       metadata,
-      { deadline: new Date(Date.now() + 12000) },
+      { deadline: new Date(Date.now() + 25000) },
       (error: grpc.ServiceError | null, response: any) => {
         if (settled) return;
         if (error) {
@@ -141,8 +170,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const functionId = await resolveFunctionId(key, req.signal);
     const chunks = splitText(text);
-    const translation = await translate(chunks, source, target, key, req.signal);
+    const translation = await translate(chunks, source, target, key, functionId, req.signal);
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return NextResponse.json({
       translation,
