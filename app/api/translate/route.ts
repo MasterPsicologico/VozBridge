@@ -28,7 +28,7 @@ async function resolveFunctionId(key: string, signal?: AbortSignal): Promise<str
     const response = await fetch("https://api.nvcf.nvidia.com/v2/nvcf/functions?visibility=public,authorized", {
       headers: { Authorization: "Bearer " + key, Accept: "application/json" },
       cache: "no-store",
-      signal: signal || AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(7000),
     });
     if (!response.ok) throw new Error("No se pudo consultar el catálogo de NVIDIA para localizar el servicio de traducción (HTTP " + response.status + ").");
     const data = await response.json();
