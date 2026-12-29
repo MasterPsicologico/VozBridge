@@ -6,7 +6,7 @@ import path from "node:path";
 export const runtime = "nodejs";
 
 const NVIDIA_RIVA_FUNCTION_ID = "0778f2eb-b64d-45e7-acae-7dd9b9b35b4d";
-const NVIDIA_RIVA_MODEL = "megatronnmt_any_any_1b";
+const NVIDIA_RIVA_MODEL = "";
 
 let client: any;
 
@@ -85,7 +85,7 @@ function translate(
         targetLanguage,
       },
       metadata,
-      { deadline: new Date(Date.now() + 12000) },
+      { deadline: new Date(Date.now() + 35000) },
       (error: grpc.ServiceError | null, response: any) => {
         if (settled) return;
         if (error) {
